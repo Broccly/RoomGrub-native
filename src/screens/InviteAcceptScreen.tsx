@@ -9,6 +9,7 @@ import { useAuth } from '../hooks/useAuth';
 import ActionButton from '../components/ActionButton';
 import { colors } from '../theme/colors';
 import { setPendingInviteToken } from '../utils/pendingInvite';
+import { roomLabel } from '../utils/format';
 
 export default function InviteAcceptScreen({ navigation, route }: any) {
   const token: string = route.params?.token;
@@ -117,7 +118,7 @@ export default function InviteAcceptScreen({ navigation, route }: any) {
       <Ionicons name="mail-open-outline" size={48} color={colors.brand} />
       <Text style={styles.title}>Room Invitation</Text>
       <Text style={styles.subtitle}>
-        {invite.invited_by_email} invited you to join Room #{invite.room_id}.
+        {invite.invited_by_email} invited you to join {roomLabel({ id: invite.room_id, name: invite.room_name })}.
       </Text>
       <Text style={styles.hint}>
         Expires in {invite.days_left} day{invite.days_left !== 1 ? 's' : ''}

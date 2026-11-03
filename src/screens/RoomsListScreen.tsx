@@ -18,6 +18,7 @@ import { api } from '../services/api';
 import { queryKeys } from '../services/queryClient';
 import { colors } from '../theme/colors';
 import { showAlert } from '../utils/alert';
+import { roomLabel } from '../utils/format';
 
 const MAX_VISIBLE_AVATARS = 4;
 
@@ -105,7 +106,7 @@ export default function RoomsListScreen({ navigation }: any) {
                 activeOpacity={0.7}
                 onPress={() => navigation.navigate('RoomHome', { room_id: room.id })}
               >
-                <Text style={styles.roomName}>Room #{room.id}</Text>
+                <Text style={styles.roomName} numberOfLines={1}>{roomLabel(room)}</Text>
 
                 <View style={styles.avatarRow}>
                   {visibleMembers.map((member, index) => (

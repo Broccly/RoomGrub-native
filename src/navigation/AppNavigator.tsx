@@ -3,6 +3,7 @@ import { View, Text, TouchableOpacity, StyleSheet, Linking } from 'react-native'
 import { Ionicons } from '@expo/vector-icons';
 import { InitialState, NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { useQuery } from '@tanstack/react-query';
 import * as SplashScreen from 'expo-splash-screen';
 
 import { RoomProvider } from '../context/RoomContext';
@@ -13,6 +14,7 @@ import { useAuth } from '../hooks/useAuth';
 import { api } from '../services/api';
 import { queryClient, queryKeys } from '../services/queryClient';
 import { colors } from '../theme/colors';
+import { roomLabel } from '../utils/format';
 import Avatar from '../components/Avatar';
 import LoginScreen from '../screens/LoginScreen';
 import AuthCallbackScreen from '../screens/AuthCallbackScreen';
@@ -172,16 +174,27 @@ export default function AppNavigator() {
   );
 }
 
-function RoomChip({ roomId }: { roomId?: number }) {
+function RoomChip({ roomId }: { roomId: number }) {
+  // Reads the cached (and persisted) rooms list without ever fetching it, so a rename that
+  // updates that cache shows here too. With nothing cached, the chip falls back to the id.
+  const { data: name } = useQuery({
+    queryKey: queryKeys.rooms,
+    queryFn: api.listRooms,
+    enabled: false,
+    select: (rooms) => rooms.find((r) => r.id === roomId)?.name ?? null,
+  });
   return (
     <View style={styles.roomChip}>
-      <Text style={styles.roomChipText}>Room #{roomId}</Text>
+      <Text style={styles.roomChipText} numberOfLines={1}>
+        {roomLabel({ id: roomId, name })}
+      </Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   roomChip: {
+    maxWidth: 220,
     backgroundColor: colors.brandLight,
     paddingHorizontal: 14,
     paddingVertical: 6,
