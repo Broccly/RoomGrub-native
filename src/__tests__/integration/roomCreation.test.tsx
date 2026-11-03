@@ -43,7 +43,7 @@ describe('room creation flow', () => {
       logout: jest.fn(),
     });
     mockedApi.listRooms.mockResolvedValue([mockRoom]);
-    mockedApi.createRoom.mockResolvedValue({ id: 20, members: 1, admin: 'alice@example.com' });
+    mockedApi.createRoom.mockResolvedValue({ id: 20, name: null, members: 1, admin: 'alice@example.com' });
   });
 
   it('creates a room straight from the New Room button and opens it', async () => {

@@ -2,6 +2,8 @@ export type Role = 'Admin' | 'Member';
 
 export type RoomBase = {
   id: number;
+  // null for rooms created before rooms had names.
+  name: string | null;
   members: number;
   admin: string;
 };
@@ -158,8 +160,19 @@ export type ExpenseDetail = {
 export type InviteResponse = {
   token: string;
   room_id: number;
+  room_name: string | null;
   invited_by_email: string;
   days_left: number;
+};
+
+// The signed-in user, from GET/PATCH /users/me.
+export type Me = {
+  id: number;
+  email: string | null;
+  name: string | null;
+  // Avatar URL; when missing, the app draws initials from `name`.
+  profile: string | null;
+  type: 'registered' | 'guest' | 'placeholder';
 };
 
 export type InviteAcceptResponse = {

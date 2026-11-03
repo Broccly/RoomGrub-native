@@ -34,7 +34,7 @@ export default function RoomsListScreen({ navigation }: any) {
   const rooms = roomsQuery.data ?? [];
 
   const createRoomMutation = useMutation({
-    mutationFn: api.createRoom,
+    mutationFn: () => api.createRoom(),
     onSuccess: (room) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.rooms });
       navigation.navigate('RoomHome', { room_id: room.id });
