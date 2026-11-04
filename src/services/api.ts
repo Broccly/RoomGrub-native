@@ -7,6 +7,8 @@ import {
   InviteAcceptResponse,
   InviteResponse,
   Me,
+  AvatarMimeType,
+  AvatarUpload,
   MemberDetail,
   PaginatedExpenses,
   Role,
@@ -137,6 +139,18 @@ export const api = {
   getMe: () => request<Me>('/users/me', 'GET'),
 
   updateMe: (name: string) => request<Me>('/users/me', 'PATCH', { payload: { name } }),
+
+  // Step 1 of an avatar upload: `size` must be the exact byte count that will be PUT.
+  createAvatarUpload: (mimeType: AvatarMimeType, size: number) =>
+    request<AvatarUpload>('/users/me/avatar/upload-url', 'POST', {
+      payload: { mime_type: mimeType, size },
+    }),
+
+  // Step 3, after the PUT: makes the upload the user's avatar.
+  confirmAvatar: (uploadKey: string) =>
+    request<Me>('/users/me/avatar/confirm', 'POST', { payload: { upload_key: uploadKey } }),
+
+  removeAvatar: () => request<Me>('/users/me/avatar', 'DELETE'),
 
   registerPushToken: (token: string, platform = 'android') =>
     request<void>('/notifications/fcm-token', 'POST', { payload: { fcm_token: token, platform } }),

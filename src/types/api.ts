@@ -175,6 +175,16 @@ export type Me = {
   type: 'registered' | 'guest' | 'placeholder';
 };
 
+// A presigned PUT straight to R2: send exactly the file's bytes with `headers`, within `expires_in` seconds.
+export type AvatarUpload = {
+  upload_url: string;
+  upload_key: string;
+  headers: Record<string, string>;
+  expires_in: number;
+};
+
+export type AvatarMimeType = 'image/jpeg' | 'image/png' | 'image/webp';
+
 export type InviteAcceptResponse = {
   room_id: number;
   message: string;

@@ -38,6 +38,25 @@ describe('api', () => {
     expect(mockedRequest).toHaveBeenCalledWith('/users/me', 'PATCH', { payload: { name: 'Alice B' } });
   });
 
+  it('createAvatarUpload posts the mime type and exact size', () => {
+    api.createAvatarUpload('image/jpeg', 12345);
+    expect(mockedRequest).toHaveBeenCalledWith('/users/me/avatar/upload-url', 'POST', {
+      payload: { mime_type: 'image/jpeg', size: 12345 },
+    });
+  });
+
+  it('confirmAvatar posts the upload key', () => {
+    api.confirmAvatar('tmp/avatars/1/abc.jpg');
+    expect(mockedRequest).toHaveBeenCalledWith('/users/me/avatar/confirm', 'POST', {
+      payload: { upload_key: 'tmp/avatars/1/abc.jpg' },
+    });
+  });
+
+  it('removeAvatar issues DELETE /users/me/avatar', () => {
+    api.removeAvatar();
+    expect(mockedRequest).toHaveBeenCalledWith('/users/me/avatar', 'DELETE');
+  });
+
   it('createExpense posts material/money/participants payload', () => {
     api.createExpense(10, { material: 'Milk', money: 50, participant_user_ids: [1, 2] });
     expect(mockedRequest).toHaveBeenCalledWith('/rooms/10/expenses', 'POST', {
