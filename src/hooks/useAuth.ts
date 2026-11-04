@@ -4,7 +4,7 @@ import { authApi } from '../services/authApi';
 import { clearSession, setSession, setUnauthorizedHandler } from '../services/httpClient';
 import * as tokenStorage from '../utils/tokenStorage';
 import { StoredUser } from '../utils/tokenStorage';
-import { getAuthBootstrap, setAuthBootstrap } from '../utils/authBootstrap';
+import { getAuthBootstrap, setAuthBootstrap, subscribeToUser } from '../utils/authBootstrap';
 import { resetToLogin } from '../navigation/navigationRef';
 import { syncPushToken, unregisterPushToken } from '../services/pushNotifications';
 
@@ -21,6 +21,11 @@ export function useAuth() {
       setLoading(false);
     });
 
+    // Login, sign-out or a profile edit from any screen.
+    const unsubscribe = subscribeToUser((nextUser) => {
+      if (mounted) setUser(nextUser);
+    });
+
     setUnauthorizedHandler(() => {
       if (mounted) setUser(null);
       resetToLogin();
@@ -28,6 +33,7 @@ export function useAuth() {
 
     return () => {
       mounted = false;
+      unsubscribe();
       setUnauthorizedHandler(null);
     };
   }, []);
@@ -40,6 +46,15 @@ export function useAuth() {
     setUser(result.user);
     syncPushToken();
     return result.user;
+  }, []);
+
+  // Saves profile changes and shows them on every screen at once.
+  const updateUser = useCallback(async (changes: Partial<Pick<StoredUser, 'name' | 'profile'>>) => {
+    const { user: current } = await getAuthBootstrap();
+    if (!current) return;
+    const next = { ...current, ...changes };
+    await tokenStorage.setUser(next);
+    setAuthBootstrap({ user: next });
   }, []);
 
   const logout = useCallback(async () => {
@@ -69,5 +84,6 @@ export function useAuth() {
     isAuthenticated: Boolean(user),
     login,
     logout,
+    updateUser,
   };
 }
