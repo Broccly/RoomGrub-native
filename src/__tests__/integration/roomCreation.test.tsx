@@ -26,6 +26,9 @@ function renderApp() {
       <NavigationContainer>
         <Stack.Navigator initialRouteName="RoomsList">
           <Stack.Screen name="RoomsList" component={RoomsListScreen} />
+          <Stack.Screen name="Settings">
+            {({ route }: any) => <Text>Settings, room {String(route.params?.room_id)}</Text>}
+          </Stack.Screen>
           <Stack.Screen name="RoomHome">
             {({ route }: any) => <Text>Opened room {route.params.room_id}</Text>}
           </Stack.Screen>
@@ -40,7 +43,6 @@ describe('room creation flow', () => {
     jest.clearAllMocks();
     mockedUseAuth.mockReturnValue({
       user: { id: 1, email: 'alice@example.com', name: 'Alice', profile: null },
-      logout: jest.fn(),
     });
     mockedApi.listRooms.mockResolvedValue([mockRoom]);
     mockedApi.createRoom.mockResolvedValue({ id: 20, name: null, members: 1, admin: 'alice@example.com' });
@@ -123,5 +125,16 @@ describe('room creation flow', () => {
     // 6 members, 4 avatars shown.
     expect(screen.getByText('+2')).toBeTruthy();
     expect(mockedApi.listMembers).not.toHaveBeenCalled();
+  });
+
+  it('opens Settings without a room from the avatar', async () => {
+    renderApp();
+    await waitFor(() => expect(screen.getByText('Room #10')).toBeTruthy());
+
+    fireEvent.press(screen.getByLabelText('Your profile'));
+
+    await waitFor(() => expect(screen.getByText('Settings, room undefined')).toBeTruthy());
+    // Signing out now lives in Settings.
+    expect(screen.queryByLabelText('Sign out')).toBeNull();
   });
 });

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  ActivityIndicator,
   View,
   Text,
   StyleSheet,
@@ -10,8 +11,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../hooks/useAuth';
-import ActionButton from '../components/ActionButton';
 import RoomNameSheet from '../components/RoomNameSheet';
+import Avatar from '../components/Avatar';
 import useUserRole from '../hooks/useUserRole';
 import { useRoomContext } from '../context/RoomContext';
 import { api } from '../services/api';
@@ -21,13 +22,27 @@ import { showAlert } from '../utils/alert';
 import { RoomListItem } from '../types/api';
 
 export default function SettingsScreen({ navigation, route }: any) {
-  const { logout } = useAuth();
+  const { user, logout } = useAuth();
   const { role } = useUserRole();
   const { setRoomId } = useRoomContext();
   const queryClient = useQueryClient();
   const insets = useSafeAreaInsets();
+  // Opened from inside a room (header avatar) or from the rooms list (no room_id). Checked on the
+  // route, not RoomContext, which still holds the last room while on the rooms list.
+  const inRoom = route.params?.room_id != null;
   const room_id = Number(route.params?.room_id);
   const [renameSheetOpen, setRenameSheetOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+
+  // logout() navigates to Login itself; the flag just shows a spinner and blocks a second tap.
+  const handleSignOut = async () => {
+    setSigningOut(true);
+    try {
+      await logout();
+    } finally {
+      setSigningOut(false);
+    }
+  };
 
   // Same cache-only read as the header chip: no request of its own.
   const { data: roomName } = useQuery({
@@ -120,80 +135,65 @@ export default function SettingsScreen({ navigation, route }: any) {
       style={styles.container}
       contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}
     >
-      <Text style={styles.heading}>Room Settings</Text>
-
-      {role === 'Admin' && (
-        <View style={styles.card}>
-          <TouchableOpacity style={styles.settingRow} onPress={() => setRenameSheetOpen(true)}>
-            <Ionicons name="pencil-outline" size={22} color="#9333ea" />
-            <View style={styles.settingInfo}>
-              <Text style={styles.settingLabel}>Room name</Text>
-              <Text style={styles.settingHint} numberOfLines={1}>
-                {roomName || 'Not set. Tap to add one'}
-              </Text>
-            </View>
-            <Ionicons name="chevron-forward" size={18} color="#999" />
-          </TouchableOpacity>
-        </View>
-      )}
-
-      <View style={styles.card}>
-        <TouchableOpacity
-          style={styles.settingRow}
-          onPress={() => navigation.navigate('ContactSupport')}
-        >
-          <Ionicons name="headset-outline" size={22} color="#9333ea" />
-          <View style={styles.settingInfo}>
-            <Text style={styles.settingLabel}>Contact Support</Text>
-            <Text style={styles.settingHint}>Get in touch with us</Text>
-          </View>
-          <Ionicons name="chevron-forward" size={18} color="#999" />
-        </TouchableOpacity>
-
-        <View style={styles.divider} />
-
-        <TouchableOpacity
-          style={styles.settingRow}
-          onPress={() => navigation.navigate('PrivacyPolicy')}
-        >
-          <Ionicons name="shield-checkmark-outline" size={22} color="#9333ea" />
-          <View style={styles.settingInfo}>
-            <Text style={styles.settingLabel}>Privacy</Text>
-            <Text style={styles.settingHint}>Read our privacy policy</Text>
-          </View>
-          <Ionicons name="chevron-forward" size={18} color="#999" />
-        </TouchableOpacity>
+      <View style={styles.profileHeader}>
+        <Avatar
+          uri={user?.profile}
+          label={user?.name || user?.email || '?'}
+          size={112}
+          backgroundColor={colors.purpleAvatar}
+          borderWidth={3}
+          borderColor={colors.purpleAvatarBorder}
+          textColor={colors.brand}
+        />
+        {user?.name ? (
+          <Text style={styles.profileName} numberOfLines={1}>
+            {user.name}
+          </Text>
+        ) : null}
+        {user?.email ? (
+          <Text style={[styles.profileEmail, !user.name && styles.profileEmailOnly]} numberOfLines={1}>
+            {user.email}
+          </Text>
+        ) : null}
       </View>
 
-      <ActionButton style={styles.signOutButton} onPress={logout} indicatorColor="#ef4444">
-        <Ionicons name="log-out-outline" size={20} color="#ef4444" />
-        <Text style={styles.signOutText}>Sign Out</Text>
-      </ActionButton>
+      <View style={styles.separator} />
 
-      {role === 'Admin' && (
-        <View style={styles.dangerZone}>
-          <Text style={styles.dangerZoneTitle}>Danger Zone</Text>
-          <ActionButton
-            style={styles.deleteRoomButton}
+      <SettingRow icon="person-outline" label="Edit profile" onPress={() => navigation.navigate('Profile')} />
+      <SettingRow
+        icon="headset-outline"
+        label="Contact support"
+        onPress={() => navigation.navigate('ContactSupport')}
+      />
+      <SettingRow
+        icon="shield-checkmark-outline"
+        label="Privacy"
+        onPress={() => navigation.navigate('PrivacyPolicy')}
+      />
+      <SettingRow icon="log-out-outline" label="Sign out" danger busy={signingOut} onPress={handleSignOut} />
+
+      {inRoom && role ? <View style={styles.separator} /> : null}
+
+      {inRoom && role === 'Admin' && (
+        <>
+          <SettingRow
+            icon="pencil-outline"
+            label="Rename room"
+            hint={roomName || 'Not named yet'}
+            onPress={() => setRenameSheetOpen(true)}
+          />
+          <SettingRow
+            icon="trash-outline"
+            label="Delete room"
+            danger
+            busy={deleting}
             onPress={handleDeleteRoom}
-            loading={deleting}
-          >
-            <Ionicons name="trash-outline" size={20} color="#fff" />
-            <Text style={styles.deleteRoomText}>Delete Room</Text>
-          </ActionButton>
-        </View>
+          />
+        </>
       )}
 
-      {role && role !== 'Admin' && (
-        <ActionButton
-          style={styles.exitRoomButton}
-          onPress={handleExitRoom}
-          loading={deleting}
-          indicatorColor="#ef4444"
-        >
-          <Ionicons name="exit-outline" size={20} color="#ef4444" />
-          <Text style={styles.exitRoomText}>Exit Room</Text>
-        </ActionButton>
+      {inRoom && role && role !== 'Admin' && (
+        <SettingRow icon="exit-outline" label="Exit room" danger busy={deleting} onPress={handleExitRoom} />
       )}
 
       <RoomNameSheet
@@ -211,75 +211,65 @@ export default function SettingsScreen({ navigation, route }: any) {
   );
 }
 
+function SettingRow({
+  icon,
+  label,
+  hint,
+  danger = false,
+  busy = false,
+  onPress,
+}: {
+  icon: React.ComponentProps<typeof Ionicons>['name'];
+  label: string;
+  hint?: string;
+  danger?: boolean;
+  busy?: boolean;
+  onPress: () => void;
+}) {
+  const tint = danger ? colors.danger : colors.brand;
+  return (
+    <TouchableOpacity
+      style={styles.row}
+      onPress={onPress}
+      disabled={busy}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ busy, disabled: busy }}
+    >
+      <Ionicons name={icon} size={22} color={tint} />
+      <View style={styles.rowInfo}>
+        <Text style={[styles.rowLabel, danger && { color: colors.danger }]}>{label}</Text>
+        {hint ? (
+          <Text style={styles.rowHint} numberOfLines={1}>
+            {hint}
+          </Text>
+        ) : null}
+      </View>
+      {busy ? (
+        <ActivityIndicator size="small" color={tint} />
+      ) : (
+        <Ionicons name="chevron-forward" size={18} color="#999" />
+      )}
+    </TouchableOpacity>
+  );
+}
+
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#faf5ff', padding: 16 },
-  heading: {
-    fontSize: 24,
+  container: { flex: 1, backgroundColor: colors.background, padding: 16 },
+  profileHeader: { alignItems: 'center', paddingTop: 16, paddingBottom: 8 },
+  profileName: {
+    fontSize: 22,
     fontWeight: '700',
-    color: '#333',
-    textAlign: 'center',
-    marginBottom: 24,
-    marginTop: 8,
+    color: colors.textPrimary,
+    marginTop: 14,
+    maxWidth: '90%',
   },
-  card: {
-    backgroundColor: '#fff',
-    borderRadius: 12,
-    overflow: 'hidden',
-    elevation: 1,
-    marginBottom: 24,
-  },
-  settingRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 16,
-    gap: 14,
-  },
-  settingInfo: { flex: 1 },
-  settingLabel: { fontSize: 16, fontWeight: '500', color: '#333' },
-  settingHint: { fontSize: 13, color: '#888', marginTop: 2 },
-  divider: { height: 1, backgroundColor: '#f0f0f0' },
-  signOutButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#fef2f2',
-    paddingVertical: 16,
-    borderRadius: 12,
-    gap: 8,
-    borderWidth: 1,
-    borderColor: '#fecaca',
-  },
-  signOutText: { color: '#ef4444', fontSize: 16, fontWeight: '600' },
-  dangerZone: { marginTop: 32 },
-  dangerZoneTitle: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#b91c1c',
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-    marginBottom: 10,
-  },
-  deleteRoomButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.danger,
-    paddingVertical: 16,
-    borderRadius: 12,
-    gap: 8,
-  },
-  deleteRoomText: { color: '#fff', fontSize: 16, fontWeight: '600' },
-  exitRoomButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#fef2f2',
-    paddingVertical: 16,
-    borderRadius: 12,
-    gap: 8,
-    borderWidth: 1,
-    borderColor: '#fecaca',
-    marginTop: 16,
-  },
-  exitRoomText: { color: '#ef4444', fontSize: 16, fontWeight: '600' },
+  profileEmail: { fontSize: 14, color: colors.textLight, marginTop: 4, maxWidth: '90%' },
+  // With no name above it, the email takes the name's spot below the avatar.
+  profileEmailOnly: { marginTop: 14 },
+  separator: { height: 1, backgroundColor: colors.brandBorder, marginVertical: 16 },
+  row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 14, paddingHorizontal: 4, gap: 14 },
+  rowInfo: { flex: 1 },
+  rowLabel: { fontSize: 16, fontWeight: '500', color: '#333' },
+  rowHint: { fontSize: 13, color: '#888', marginTop: 2 },
 });

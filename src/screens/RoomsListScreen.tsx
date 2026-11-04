@@ -24,7 +24,7 @@ import { roomLabel } from '../utils/format';
 const MAX_VISIBLE_AVATARS = 4;
 
 export default function RoomsListScreen({ navigation }: any) {
-  const { user, logout } = useAuth();
+  const { user } = useAuth();
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
   const [createSheetOpen, setCreateSheetOpen] = useState(false);
@@ -77,15 +77,22 @@ export default function RoomsListScreen({ navigation }: any) {
             <Text style={styles.greetingTitle}>Hi {(user?.name || user?.email || 'there').split(' ')[0]} 👋</Text>
             <Text style={styles.greetingSubtitle}>Your Rooms</Text>
           </View>
-          <ActionButton
-            onPress={logout}
-            style={styles.logoutBtn}
-            indicatorColor={colors.textLight}
-            shimmer={false}
-            accessibilityLabel="Sign out"
+          <TouchableOpacity
+            // No room_id: Settings shows only the account options.
+            onPress={() => navigation.navigate('Settings')}
+            accessibilityRole="button"
+            accessibilityLabel="Your profile"
           >
-            <Ionicons name="log-out-outline" size={22} color={colors.textLight} />
-          </ActionButton>
+            <Avatar
+              uri={user?.profile}
+              label={user?.name || user?.email || '?'}
+              size={36}
+              backgroundColor={colors.purpleAvatar}
+              borderWidth={1.5}
+              borderColor={colors.purpleAvatarBorder}
+              textColor={colors.brand}
+            />
+          </TouchableOpacity>
         </View>
 
         {rooms.length === 0 && loadError ? (
@@ -173,7 +180,6 @@ const styles = StyleSheet.create({
   },
   greetingTitle: { fontSize: 24, fontWeight: '700', color: colors.textPrimary },
   greetingSubtitle: { fontSize: 14, color: colors.textLight, marginTop: 2 },
-  logoutBtn: { padding: 8 },
   emptyState: { alignItems: 'center', paddingVertical: 64, gap: 12 },
   emptyText: { color: colors.textLight, fontSize: 15, textAlign: 'center' },
   card: {

@@ -6,7 +6,7 @@ import { useAuth } from '../hooks/useAuth';
 import useUserRole from '../hooks/useUserRole';
 import { api } from '../services/api';
 import { queryKeys } from '../services/queryClient';
-import { mockRoom } from '../test-utils/fixtures';
+import { mockRoom, mockUser } from '../test-utils/fixtures';
 import { RoomListItem } from '../types/api';
 import { Alert } from 'react-native';
 
@@ -26,18 +26,20 @@ describe('SettingsScreen', () => {
     mockedUseAuth.mockReturnValue({ logout: jest.fn().mockResolvedValue(undefined) });
   });
 
-  it('shows Delete Room only for admins', () => {
+  it('shows Rename room and Delete room only for admins', () => {
     mockedUseUserRole.mockReturnValue({ role: 'Admin' });
     renderWithProviders(<SettingsScreen navigation={makeNavigationMock()} route={route} />);
-    expect(screen.getByText('Delete Room')).toBeTruthy();
-    expect(screen.queryByText('Exit Room')).toBeNull();
+    expect(screen.getByText('Rename room')).toBeTruthy();
+    expect(screen.getByText('Delete room')).toBeTruthy();
+    expect(screen.queryByText('Exit room')).toBeNull();
   });
 
-  it('shows Exit Room for non-admin members', () => {
+  it('shows Exit room instead for non-admin members', () => {
     mockedUseUserRole.mockReturnValue({ role: 'Member' });
     renderWithProviders(<SettingsScreen navigation={makeNavigationMock()} route={route} />);
-    expect(screen.getByText('Exit Room')).toBeTruthy();
-    expect(screen.queryByText('Delete Room')).toBeNull();
+    expect(screen.getByText('Exit room')).toBeTruthy();
+    expect(screen.queryByText('Rename room')).toBeNull();
+    expect(screen.queryByText('Delete room')).toBeNull();
   });
 
   it('signs out via useAuth, which owns the navigation to Login', async () => {
@@ -47,7 +49,7 @@ describe('SettingsScreen', () => {
     const navigation = makeNavigationMock();
 
     renderWithProviders(<SettingsScreen navigation={navigation} route={route} />);
-    fireEvent.press(screen.getByText('Sign Out'));
+    fireEvent.press(screen.getByText('Sign out'));
 
     await waitFor(() => expect(logout).toHaveBeenCalled());
     expect(navigation.reset).not.toHaveBeenCalled();
@@ -59,7 +61,7 @@ describe('SettingsScreen', () => {
     const navigation = makeNavigationMock();
 
     renderWithProviders(<SettingsScreen navigation={navigation} route={route} />);
-    fireEvent.press(screen.getByText('Delete Room'));
+    fireEvent.press(screen.getByText('Delete room'));
 
     await waitFor(() => expect(mockedApi.deleteRoom).toHaveBeenCalledWith(10));
     expect(navigation.reset).toHaveBeenCalledWith({ index: 0, routes: [{ name: 'RoomsList' }] });
@@ -73,14 +75,14 @@ describe('SettingsScreen delete room loading state', () => {
     mockedUseUserRole.mockReturnValue({ role: 'Admin' });
   });
 
-  it('shows Delete Room as busy while the delete request is in flight', async () => {
+  it('shows Delete room as busy while the delete request is in flight', async () => {
     let finish!: () => void;
     mockedApi.deleteRoom.mockReturnValue(new Promise<void>((resolve) => (finish = resolve)));
 
     renderWithProviders(<SettingsScreen navigation={makeNavigationMock()} route={route} />);
-    fireEvent.press(screen.getByText('Delete Room'));
+    fireEvent.press(screen.getByText('Delete room'));
 
-    const button = () => screen.getByRole('button', { name: /Delete Room/ });
+    const button = () => screen.getByRole('button', { name: 'Delete room' });
     await waitFor(() => expect(button().props.accessibilityState.busy).toBe(true));
     expect(mockedApi.deleteRoom).toHaveBeenCalledTimes(1);
 
@@ -104,15 +106,15 @@ describe('SettingsScreen room name', () => {
     return queryClient;
   }
 
-  it('shows the room name row only to admins', () => {
+  it('shows the rename row only to admins', () => {
     mockedUseUserRole.mockReturnValue({ role: 'Member' });
     renderWithRooms([{ ...mockRoom, name: 'Flat 302' }]);
-    expect(screen.queryByText('Room name')).toBeNull();
+    expect(screen.queryByText('Rename room')).toBeNull();
   });
 
-  it('shows the current name, or a prompt when the room has none', () => {
+  it('shows the current name under Rename room, or that it has none', () => {
     renderWithRooms([{ ...mockRoom, name: null }]);
-    expect(screen.getByText('Not set. Tap to add one')).toBeTruthy();
+    expect(screen.getByText('Not named yet')).toBeTruthy();
   });
 
   it('renames the room and updates the cached rooms list', async () => {
@@ -120,7 +122,7 @@ describe('SettingsScreen room name', () => {
     mockedApi.listRooms.mockReturnValue(new Promise(() => {}));
     const queryClient = renderWithRooms([{ ...mockRoom, name: 'Flat 302' }]);
 
-    fireEvent.press(screen.getByText('Room name'));
+    fireEvent.press(screen.getByText('Rename room'));
     // Opens with the current name filled in.
     expect(screen.getByLabelText('Room name').props.value).toBe('Flat 302');
     fireEvent.changeText(screen.getByLabelText('Room name'), ' Flat 404 ');
@@ -130,18 +132,18 @@ describe('SettingsScreen room name', () => {
     await waitFor(() => expect(screen.getByText('Flat 404')).toBeTruthy());
     expect(mockedApi.renameRoom).toHaveBeenCalledWith(10, 'Flat 404');
     expect(queryClient.getQueryData<RoomListItem[]>(queryKeys.rooms)?.[0].name).toBe('Flat 404');
-    expect(screen.queryByText('Rename room')).toBeNull();
+    expect(screen.queryByLabelText('Room name')).toBeNull();
   });
 
   it('does not save a blank name', () => {
     renderWithRooms([{ ...mockRoom, name: 'Flat 302' }]);
 
-    fireEvent.press(screen.getByText('Room name'));
+    fireEvent.press(screen.getByText('Rename room'));
     fireEvent.changeText(screen.getByLabelText('Room name'), '   ');
     fireEvent.press(screen.getByText('Save'));
 
     expect(mockedApi.renameRoom).not.toHaveBeenCalled();
-    expect(screen.getByText('Rename room')).toBeTruthy();
+    expect(screen.getByLabelText('Room name')).toBeTruthy();
   });
 
   it('keeps the sheet open and alerts when renaming fails', async () => {
@@ -149,12 +151,78 @@ describe('SettingsScreen room name', () => {
     mockedApi.renameRoom.mockRejectedValue(new Error('Only admins can rename'));
     renderWithRooms([{ ...mockRoom, name: 'Flat 302' }]);
 
-    fireEvent.press(screen.getByText('Room name'));
+    fireEvent.press(screen.getByText('Rename room'));
     fireEvent.changeText(screen.getByLabelText('Room name'), 'Flat 404');
     fireEvent.press(screen.getByText('Save'));
 
     await waitFor(() => expect(alertSpy).toHaveBeenCalledWith('Error', 'Only admins can rename', undefined));
-    expect(screen.getByText('Rename room')).toBeTruthy();
+    expect(screen.getByLabelText('Room name')).toBeTruthy();
     alertSpy.mockRestore();
+  });
+});
+
+describe('SettingsScreen profile header', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockedUseUserRole.mockReturnValue({ role: 'Member' });
+  });
+
+  it("shows the user's name and email under their avatar, and Edit profile opens Profile", () => {
+    mockedUseAuth.mockReturnValue({ user: mockUser, logout: jest.fn() });
+    const navigation = makeNavigationMock();
+    renderWithProviders(<SettingsScreen navigation={navigation} route={route} />);
+
+    expect(screen.getByText('Alice')).toBeTruthy();
+    expect(screen.getByText('alice@example.com')).toBeTruthy();
+
+    fireEvent.press(screen.getByText('Edit profile'));
+    expect(navigation.navigate).toHaveBeenCalledWith('Profile');
+  });
+
+  it('shows just the email, once, when the user has no name', () => {
+    mockedUseAuth.mockReturnValue({ user: { ...mockUser, name: null }, logout: jest.fn() });
+    renderWithProviders(<SettingsScreen navigation={makeNavigationMock()} route={route} />);
+
+    expect(screen.getAllByText('alice@example.com')).toHaveLength(1);
+  });
+
+  it('lists the account options first and the room options last', () => {
+    mockedUseAuth.mockReturnValue({ user: mockUser, logout: jest.fn() });
+    mockedUseUserRole.mockReturnValue({ role: 'Admin' });
+    renderWithProviders(<SettingsScreen navigation={makeNavigationMock()} route={route} />);
+
+    expect(screen.getAllByRole('button').map((b) => b.props.accessibilityLabel)).toEqual([
+      'Edit profile',
+      'Contact support',
+      'Privacy',
+      'Sign out',
+      'Rename room',
+      'Delete room',
+    ]);
+  });
+
+  it('shows only the account options when opened from the rooms list', () => {
+    mockedUseAuth.mockReturnValue({ user: mockUser, logout: jest.fn() });
+    // RoomContext still holds the last room here, and the user is its Admin.
+    mockedUseUserRole.mockReturnValue({ role: 'Admin' });
+    renderWithProviders(<SettingsScreen navigation={makeNavigationMock()} route={{ params: undefined }} />);
+
+    expect(screen.getAllByRole('button').map((b) => b.props.accessibilityLabel)).toEqual([
+      'Edit profile',
+      'Contact support',
+      'Privacy',
+      'Sign out',
+    ]);
+  });
+
+  it('opens Contact support and Privacy', () => {
+    mockedUseAuth.mockReturnValue({ user: mockUser, logout: jest.fn() });
+    const navigation = makeNavigationMock();
+    renderWithProviders(<SettingsScreen navigation={navigation} route={route} />);
+
+    fireEvent.press(screen.getByText('Contact support'));
+    fireEvent.press(screen.getByText('Privacy'));
+    expect(navigation.navigate).toHaveBeenCalledWith('ContactSupport');
+    expect(navigation.navigate).toHaveBeenCalledWith('PrivacyPolicy');
   });
 });
