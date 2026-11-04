@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   View,
   Text,
@@ -14,6 +14,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Avatar from '../components/Avatar';
 import { useAuth } from '../hooks/useAuth';
 import ActionButton from '../components/ActionButton';
+import RoomNameSheet from '../components/RoomNameSheet';
 import { api } from '../services/api';
 import { queryKeys } from '../services/queryClient';
 import { colors } from '../theme/colors';
@@ -26,6 +27,7 @@ export default function RoomsListScreen({ navigation }: any) {
   const { user, logout } = useAuth();
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
+  const [createSheetOpen, setCreateSheetOpen] = useState(false);
 
   const roomsQuery = useQuery({
     queryKey: queryKeys.rooms,
@@ -35,8 +37,10 @@ export default function RoomsListScreen({ navigation }: any) {
   const rooms = roomsQuery.data ?? [];
 
   const createRoomMutation = useMutation({
-    mutationFn: () => api.createRoom(),
+    // A blank name creates the room without one.
+    mutationFn: (name: string) => api.createRoom(name || undefined),
     onSuccess: (room) => {
+      setCreateSheetOpen(false);
       queryClient.invalidateQueries({ queryKey: queryKeys.rooms });
       navigation.navigate('RoomHome', { room_id: room.id });
     },
@@ -138,12 +142,21 @@ export default function RoomsListScreen({ navigation }: any) {
 
       <ActionButton
         style={[styles.newRoomButton, { bottom: insets.bottom + 24 }]}
-        onPress={() => createRoomMutation.mutate()}
-        loading={createRoomMutation.isPending}
+        onPress={() => setCreateSheetOpen(true)}
       >
         <Ionicons name="add" size={20} color="#fff" />
         <Text style={styles.newRoomButtonText}>New Room</Text>
       </ActionButton>
+
+      <RoomNameSheet
+        visible={createSheetOpen}
+        title="Create a room"
+        hint="Optional. Leave it blank to name it later."
+        submitLabel="Create"
+        loading={createRoomMutation.isPending}
+        onSubmit={(name) => createRoomMutation.mutate(name)}
+        onClose={() => setCreateSheetOpen(false)}
+      />
     </View>
   );
 }
