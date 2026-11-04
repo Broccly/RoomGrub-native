@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   View,
   Text,
@@ -8,15 +8,17 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../hooks/useAuth';
 import ActionButton from '../components/ActionButton';
+import RoomNameSheet from '../components/RoomNameSheet';
 import useUserRole from '../hooks/useUserRole';
 import { useRoomContext } from '../context/RoomContext';
 import { api } from '../services/api';
 import { queryKeys } from '../services/queryClient';
 import { colors } from '../theme/colors';
 import { showAlert } from '../utils/alert';
+import { RoomListItem } from '../types/api';
 
 export default function SettingsScreen({ navigation, route }: any) {
   const { logout } = useAuth();
@@ -25,6 +27,30 @@ export default function SettingsScreen({ navigation, route }: any) {
   const queryClient = useQueryClient();
   const insets = useSafeAreaInsets();
   const room_id = Number(route.params?.room_id);
+  const [renameSheetOpen, setRenameSheetOpen] = useState(false);
+
+  // Same cache-only read as the header chip: no request of its own.
+  const { data: roomName } = useQuery({
+    queryKey: queryKeys.rooms,
+    queryFn: api.listRooms,
+    enabled: false,
+    select: (rooms) => rooms.find((r) => r.id === room_id)?.name ?? null,
+  });
+
+  const renameMutation = useMutation({
+    mutationFn: (name: string) => api.renameRoom(room_id, name),
+    onSuccess: (room) => {
+      setRenameSheetOpen(false);
+      // Updates the header chip and the room card straight away; the refetch then confirms it.
+      queryClient.setQueryData<RoomListItem[]>(queryKeys.rooms, (rooms) =>
+        rooms?.map((r) => (r.id === room.id ? { ...r, name: room.name } : r)),
+      );
+      queryClient.invalidateQueries({ queryKey: queryKeys.rooms });
+    },
+    onError: (error) => {
+      showAlert('Error', error instanceof Error ? error.message : 'Failed to rename room');
+    },
+  });
 
   const exitRoomMutation = useMutation({
     mutationFn: () => api.exitRoom(room_id),
@@ -96,6 +122,21 @@ export default function SettingsScreen({ navigation, route }: any) {
     >
       <Text style={styles.heading}>Room Settings</Text>
 
+      {role === 'Admin' && (
+        <View style={styles.card}>
+          <TouchableOpacity style={styles.settingRow} onPress={() => setRenameSheetOpen(true)}>
+            <Ionicons name="pencil-outline" size={22} color="#9333ea" />
+            <View style={styles.settingInfo}>
+              <Text style={styles.settingLabel}>Room name</Text>
+              <Text style={styles.settingHint} numberOfLines={1}>
+                {roomName || 'Not set. Tap to add one'}
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color="#999" />
+          </TouchableOpacity>
+        </View>
+      )}
+
       <View style={styles.card}>
         <TouchableOpacity
           style={styles.settingRow}
@@ -154,6 +195,18 @@ export default function SettingsScreen({ navigation, route }: any) {
           <Text style={styles.exitRoomText}>Exit Room</Text>
         </ActionButton>
       )}
+
+      <RoomNameSheet
+        visible={renameSheetOpen}
+        title="Rename room"
+        hint="Everyone in the room will see the new name."
+        submitLabel="Save"
+        initialName={roomName}
+        required
+        loading={renameMutation.isPending}
+        onSubmit={(name) => renameMutation.mutate(name)}
+        onClose={() => setRenameSheetOpen(false)}
+      />
     </ScrollView>
   );
 }

@@ -1,10 +1,14 @@
 import React from 'react';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import SettingsScreen from './SettingsScreen';
-import { renderWithProviders, makeNavigationMock } from '../test-utils/renderWithProviders';
+import { createTestQueryClient, renderWithProviders, makeNavigationMock } from '../test-utils/renderWithProviders';
 import { useAuth } from '../hooks/useAuth';
 import useUserRole from '../hooks/useUserRole';
 import { api } from '../services/api';
+import { queryKeys } from '../services/queryClient';
+import { mockRoom } from '../test-utils/fixtures';
+import { RoomListItem } from '../types/api';
+import { Alert } from 'react-native';
 
 jest.mock('../hooks/useAuth');
 jest.mock('../hooks/useUserRole');
@@ -83,5 +87,74 @@ describe('SettingsScreen delete room loading state', () => {
     await act(async () => {
       finish();
     });
+  });
+});
+
+describe('SettingsScreen room name', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockedUseAuth.mockReturnValue({ logout: jest.fn().mockResolvedValue(undefined) });
+    mockedUseUserRole.mockReturnValue({ role: 'Admin' });
+  });
+
+  function renderWithRooms(rooms: RoomListItem[]) {
+    const queryClient = createTestQueryClient();
+    queryClient.setQueryData(queryKeys.rooms, rooms);
+    renderWithProviders(<SettingsScreen navigation={makeNavigationMock()} route={route} />, { queryClient });
+    return queryClient;
+  }
+
+  it('shows the room name row only to admins', () => {
+    mockedUseUserRole.mockReturnValue({ role: 'Member' });
+    renderWithRooms([{ ...mockRoom, name: 'Flat 302' }]);
+    expect(screen.queryByText('Room name')).toBeNull();
+  });
+
+  it('shows the current name, or a prompt when the room has none', () => {
+    renderWithRooms([{ ...mockRoom, name: null }]);
+    expect(screen.getByText('Not set. Tap to add one')).toBeTruthy();
+  });
+
+  it('renames the room and updates the cached rooms list', async () => {
+    mockedApi.renameRoom.mockResolvedValue({ ...mockRoom, name: 'Flat 404' });
+    mockedApi.listRooms.mockReturnValue(new Promise(() => {}));
+    const queryClient = renderWithRooms([{ ...mockRoom, name: 'Flat 302' }]);
+
+    fireEvent.press(screen.getByText('Room name'));
+    // Opens with the current name filled in.
+    expect(screen.getByLabelText('Room name').props.value).toBe('Flat 302');
+    fireEvent.changeText(screen.getByLabelText('Room name'), ' Flat 404 ');
+    fireEvent.press(screen.getByText('Save'));
+
+    // The row reads the cached rooms list, so it shows the new name once the cache is updated.
+    await waitFor(() => expect(screen.getByText('Flat 404')).toBeTruthy());
+    expect(mockedApi.renameRoom).toHaveBeenCalledWith(10, 'Flat 404');
+    expect(queryClient.getQueryData<RoomListItem[]>(queryKeys.rooms)?.[0].name).toBe('Flat 404');
+    expect(screen.queryByText('Rename room')).toBeNull();
+  });
+
+  it('does not save a blank name', () => {
+    renderWithRooms([{ ...mockRoom, name: 'Flat 302' }]);
+
+    fireEvent.press(screen.getByText('Room name'));
+    fireEvent.changeText(screen.getByLabelText('Room name'), '   ');
+    fireEvent.press(screen.getByText('Save'));
+
+    expect(mockedApi.renameRoom).not.toHaveBeenCalled();
+    expect(screen.getByText('Rename room')).toBeTruthy();
+  });
+
+  it('keeps the sheet open and alerts when renaming fails', async () => {
+    const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    mockedApi.renameRoom.mockRejectedValue(new Error('Only admins can rename'));
+    renderWithRooms([{ ...mockRoom, name: 'Flat 302' }]);
+
+    fireEvent.press(screen.getByText('Room name'));
+    fireEvent.changeText(screen.getByLabelText('Room name'), 'Flat 404');
+    fireEvent.press(screen.getByText('Save'));
+
+    await waitFor(() => expect(alertSpy).toHaveBeenCalledWith('Error', 'Only admins can rename', undefined));
+    expect(screen.getByText('Rename room')).toBeTruthy();
+    alertSpy.mockRestore();
   });
 });

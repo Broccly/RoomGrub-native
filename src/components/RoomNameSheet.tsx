@@ -20,8 +20,12 @@ type RoomNameSheetProps = {
   title: string;
   hint: string;
   submitLabel: string;
+  // Filled into the field each time the sheet opens.
+  initialName?: string | null;
+  // When set, Submit stays disabled until the name has a non-space character.
+  required?: boolean;
   loading?: boolean;
-  // The trimmed name; empty when the field was left blank.
+  // The trimmed name; empty only when the name isn't required.
   onSubmit: (name: string) => void;
   onClose: () => void;
 };
@@ -31,18 +35,25 @@ export default function RoomNameSheet({
   title,
   hint,
   submitLabel,
+  initialName,
+  required = false,
   loading = false,
   onSubmit,
   onClose,
 }: RoomNameSheetProps) {
   const [name, setName] = useState('');
 
-  // Start empty each time the sheet opens.
+  // Only on opening: a refetch that changes initialName mustn't wipe what's being typed.
   useEffect(() => {
-    if (visible) setName('');
+    if (visible) setName(initialName ?? '');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible]);
 
-  const submit = () => onSubmit(name.trim());
+  const trimmed = name.trim();
+  const canSubmit = !required || trimmed.length > 0;
+  const submit = () => {
+    if (canSubmit) onSubmit(trimmed);
+  };
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
@@ -68,7 +79,12 @@ export default function RoomNameSheet({
           />
           <Text style={styles.hint}>{hint}</Text>
 
-          <ActionButton style={styles.submitButton} onPress={submit} loading={loading}>
+          <ActionButton
+            style={[styles.submitButton, !canSubmit && styles.submitDisabled]}
+            onPress={submit}
+            loading={loading}
+            disabled={!canSubmit}
+          >
             <Text style={styles.submitText}>{submitLabel}</Text>
           </ActionButton>
           <TouchableOpacity style={styles.cancelButton} onPress={onClose}>
@@ -107,6 +123,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginTop: 20,
   },
+  submitDisabled: { opacity: 0.5 },
   submitText: { color: '#fff', fontSize: 15, fontWeight: '700' },
   cancelButton: {
     paddingVertical: 14,
