@@ -1,11 +1,15 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TextInput } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TextInput, TouchableOpacity, ActivityIndicator } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Avatar from '../components/Avatar';
 import ActionButton from '../components/ActionButton';
 import { useAuth } from '../hooks/useAuth';
 import { api } from '../services/api';
+import { pickAndUploadAvatar } from '../services/avatarUpload';
+import { ApiError } from '../services/httpClient';
+import { Me } from '../types/api';
 import { queryKeys } from '../services/queryClient';
 import { colors } from '../theme/colors';
 import { showAlert } from '../utils/alert';
@@ -29,14 +33,46 @@ export default function ProfileScreen({ navigation }: any) {
     }
   }, [me, user, updateUser]);
 
+  // After any profile change: the signed-in user everywhere, plus the member lists, splits
+  // and room cards that show this name and photo.
+  const applyUpdate = async (updated: Me) => {
+    queryClient.setQueryData(queryKeys.me, updated);
+    await updateUser({ name: updated.name, profile: updated.profile });
+    queryClient.invalidateQueries({ queryKey: ['room'] });
+    queryClient.invalidateQueries({ queryKey: queryKeys.rooms });
+  };
+
+  const photoMutation = useMutation({
+    mutationFn: pickAndUploadAvatar,
+    onSuccess: async (updated) => {
+      if (updated) await applyUpdate(updated); // null: the picker was cancelled
+    },
+    onError: (error) => showAlert('Photo not updated', photoErrorMessage(error)),
+  });
+
+  const removePhotoMutation = useMutation({
+    mutationFn: api.removeAvatar,
+    onSuccess: applyUpdate,
+    onError: (error) => showAlert('Photo not removed', photoErrorMessage(error)),
+  });
+
+  const photoBusy = photoMutation.isPending || removePhotoMutation.isPending;
+
+  const confirmRemovePhoto = () => {
+    showAlert(
+      'Remove photo',
+      'Your initials will show instead. If you signed in with Google or Facebook, that photo comes back the next time you sign in.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Remove', style: 'destructive', onPress: () => removePhotoMutation.mutate() },
+      ],
+    );
+  };
+
   const saveMutation = useMutation({
     mutationFn: (name: string) => api.updateMe(name),
     onSuccess: async (updated) => {
-      queryClient.setQueryData(queryKeys.me, updated);
-      await updateUser({ name: updated.name, profile: updated.profile });
-      // Member lists, splits and room cards show this name too.
-      queryClient.invalidateQueries({ queryKey: ['room'] });
-      queryClient.invalidateQueries({ queryKey: queryKeys.rooms });
+      await applyUpdate(updated);
       navigation.goBack();
     },
     onError: (error) => {
@@ -59,15 +95,36 @@ export default function ProfileScreen({ navigation }: any) {
       keyboardShouldPersistTaps="handled"
     >
       <View style={styles.avatarWrap}>
-        <Avatar
-          uri={user?.profile}
-          label={trimmed || user?.email || '?'}
-          size={96}
-          backgroundColor={colors.purpleAvatar}
-          borderWidth={2}
-          borderColor={colors.purpleAvatarBorder}
-          textColor={colors.brand}
-        />
+        <TouchableOpacity
+          onPress={() => photoMutation.mutate()}
+          disabled={photoBusy}
+          accessibilityRole="button"
+          accessibilityLabel="Change photo"
+          accessibilityState={{ busy: photoBusy, disabled: photoBusy }}
+        >
+          <Avatar
+            uri={user?.profile}
+            label={trimmed || user?.email || '?'}
+            size={96}
+            backgroundColor={colors.purpleAvatar}
+            borderWidth={2}
+            borderColor={colors.purpleAvatarBorder}
+            textColor={colors.brand}
+          />
+          {photoBusy ? (
+            <View style={styles.avatarBusy}>
+              <ActivityIndicator color="#fff" />
+            </View>
+          ) : null}
+          <View style={styles.cameraBadge}>
+            <Ionicons name="camera" size={16} color="#fff" />
+          </View>
+        </TouchableOpacity>
+        {user?.profile ? (
+          <TouchableOpacity onPress={confirmRemovePhoto} disabled={photoBusy} style={styles.removePhoto}>
+            <Text style={styles.removePhotoText}>Remove photo</Text>
+          </TouchableOpacity>
+        ) : null}
       </View>
 
       <View style={styles.card}>
@@ -85,7 +142,7 @@ export default function ProfileScreen({ navigation }: any) {
           editable={!saveMutation.isPending}
           accessibilityLabel="Name"
         />
-        <Text style={styles.hint}>This is how your roommates see you.</Text>
+        <Text style={styles.hint}>This is how your friends see you.</Text>
 
         {user?.email ? (
           <>
@@ -111,6 +168,28 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
   content: { padding: 16 },
   avatarWrap: { alignItems: 'center', marginTop: 8, marginBottom: 24 },
+  avatarBusy: {
+    ...StyleSheet.absoluteFillObject,
+    borderRadius: 48,
+    backgroundColor: 'rgba(0,0,0,0.4)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cameraBadge: {
+    position: 'absolute',
+    right: 0,
+    bottom: 0,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: colors.brand,
+    borderWidth: 2,
+    borderColor: colors.background,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  removePhoto: { marginTop: 10, padding: 4 },
+  removePhotoText: { color: colors.danger, fontSize: 14, fontWeight: '600' },
   card: { backgroundColor: colors.cardBg, borderRadius: 12, padding: 16, elevation: 1 },
   label: { fontSize: 13, fontWeight: '600', color: colors.textLight, marginBottom: 8 },
   labelSpaced: { marginTop: 20 },
@@ -136,3 +215,11 @@ const styles = StyleSheet.create({
   saveDisabled: { opacity: 0.5 },
   saveText: { color: '#fff', fontSize: 15, fontWeight: '700' },
 });
+
+function photoErrorMessage(error: unknown): string {
+  // 503: the backend has no photo storage (R2) configured yet.
+  if (error instanceof ApiError && error.status === 503) {
+    return "Profile photos aren't available yet. Please try again later.";
+  }
+  return error instanceof Error ? error.message : 'Something went wrong. Please try again.';
+}

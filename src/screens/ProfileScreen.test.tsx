@@ -1,6 +1,6 @@
 import React from 'react';
 import { Alert } from 'react-native';
-import { fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import ProfileScreen from './ProfileScreen';
 import {
   createTestQueryClient,
@@ -12,12 +12,19 @@ import { api } from '../services/api';
 import { queryKeys } from '../services/queryClient';
 import { mockUser } from '../test-utils/fixtures';
 import { Me } from '../types/api';
+import { AvatarUploadError, pickAndUploadAvatar } from '../services/avatarUpload';
+import { ApiError } from '../services/httpClient';
 
 jest.mock('../hooks/useAuth');
 jest.mock('../services/api');
+jest.mock('../services/avatarUpload', () => ({
+  ...jest.requireActual('../services/avatarUpload'),
+  pickAndUploadAvatar: jest.fn(),
+}));
 
 const mockedUseAuth = useAuth as jest.Mock;
 const mockedApi = api as jest.Mocked<typeof api>;
+const mockedPickAndUpload = pickAndUploadAvatar as jest.Mock;
 
 const me: Me = { ...mockUser, type: 'registered' };
 
@@ -101,5 +108,117 @@ describe('ProfileScreen', () => {
     await renderScreen();
 
     expect(updateUser).not.toHaveBeenCalled();
+  });
+});
+
+describe('ProfileScreen photo', () => {
+  const PHOTO = 'https://avatars.example/avatars/1/abc.jpg';
+  let updateUser: jest.Mock;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    updateUser = jest.fn().mockResolvedValue(undefined);
+    mockedUseAuth.mockReturnValue({ user: mockUser, updateUser });
+    mockedApi.getMe.mockResolvedValue(me);
+  });
+
+  it('uploads a picked photo and shows it everywhere', async () => {
+    mockedPickAndUpload.mockResolvedValue({ ...me, profile: PHOTO });
+    const { queryClient } = await renderScreen();
+    const invalidateSpy = jest.spyOn(queryClient, 'invalidateQueries');
+
+    fireEvent.press(screen.getByLabelText('Change photo'));
+
+    await waitFor(() => expect(updateUser).toHaveBeenCalledWith({ name: 'Alice', profile: PHOTO }));
+    // Room member lists and room cards draw this photo too.
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['room'] });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['rooms'] });
+  });
+
+  it('changes nothing when the picker is cancelled', async () => {
+    mockedPickAndUpload.mockResolvedValue(null);
+    await renderScreen();
+
+    fireEvent.press(screen.getByLabelText('Change photo'));
+
+    await waitFor(() => expect(mockedPickAndUpload).toHaveBeenCalled());
+    await waitFor(() =>
+      expect(screen.getByLabelText('Change photo').props.accessibilityState.busy).toBe(false),
+    );
+    expect(updateUser).not.toHaveBeenCalled();
+  });
+
+  it('shows the photo as busy while it uploads', async () => {
+    let finish!: (value: Me | null) => void;
+    mockedPickAndUpload.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    await renderScreen();
+
+    fireEvent.press(screen.getByLabelText('Change photo'));
+
+    await waitFor(() =>
+      expect(screen.getByLabelText('Change photo').props.accessibilityState.busy).toBe(true),
+    );
+    await act(async () => {
+      finish(null);
+    });
+  });
+
+  it("says photos aren't available yet when the backend has no storage (503)", async () => {
+    const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    mockedPickAndUpload.mockRejectedValue(new ApiError(503, 'Avatar uploads are not configured'));
+    await renderScreen();
+
+    fireEvent.press(screen.getByLabelText('Change photo'));
+
+    await waitFor(() =>
+      expect(alertSpy).toHaveBeenCalledWith(
+        'Photo not updated',
+        "Profile photos aren't available yet. Please try again later.",
+        undefined,
+      ),
+    );
+    expect(updateUser).not.toHaveBeenCalled();
+    alertSpy.mockRestore();
+  });
+
+  it('shows the upload error when R2 rejects the photo', async () => {
+    const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    mockedPickAndUpload.mockRejectedValue(new AvatarUploadError("Couldn't upload the photo. Please try again."));
+    await renderScreen();
+
+    fireEvent.press(screen.getByLabelText('Change photo'));
+
+    await waitFor(() =>
+      expect(alertSpy).toHaveBeenCalledWith(
+        'Photo not updated',
+        "Couldn't upload the photo. Please try again.",
+        undefined,
+      ),
+    );
+    alertSpy.mockRestore();
+  });
+
+  it('offers Remove photo only when there is a photo', async () => {
+    await renderScreen();
+    expect(screen.queryByText('Remove photo')).toBeNull();
+  });
+
+  it('removes the photo after confirming', async () => {
+    const withPhoto = { ...mockUser, profile: PHOTO };
+    mockedUseAuth.mockReturnValue({ user: withPhoto, updateUser });
+    mockedApi.getMe.mockResolvedValue({ ...me, profile: PHOTO });
+    mockedApi.removeAvatar.mockResolvedValue({ ...me, profile: null });
+    // Presses Remove in the confirmation (earlier tests' mockRestore undoes jest.setup's auto-confirm).
+    const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation((_title, _message, buttons) => {
+      buttons?.find((b) => b.style === 'destructive')?.onPress?.();
+    });
+    await renderScreen();
+
+    fireEvent.press(screen.getByText('Remove photo'));
+
+    await waitFor(() => expect(updateUser).toHaveBeenCalledWith({ name: 'Alice', profile: null }));
+    expect(alertSpy).toHaveBeenCalledWith('Remove photo', expect.any(String), expect.any(Array));
+    expect(mockedApi.removeAvatar).toHaveBeenCalledTimes(1);
+    alertSpy.mockRestore();
   });
 });
