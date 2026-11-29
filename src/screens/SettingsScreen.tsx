@@ -34,14 +34,32 @@ export default function SettingsScreen({ navigation, route }: any) {
   const [renameSheetOpen, setRenameSheetOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
 
+  const isGuest = user?.type === 'guest';
+
   // logout() navigates to Login itself; the flag just shows a spinner and blocks a second tap.
-  const handleSignOut = async () => {
+  const signOut = async () => {
     setSigningOut(true);
     try {
       await logout();
     } finally {
       setSigningOut(false);
     }
+  };
+
+  // A guest's session is their only credential: once signed out, the account can't be reached again.
+  const handleSignOut = () => {
+    if (!isGuest) {
+      signOut();
+      return;
+    }
+    showAlert(
+      'Sign out of guest account?',
+      "Guest accounts can't sign back in. You'll lose access to your rooms and expenses on this account for good.",
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Sign out', style: 'destructive', onPress: signOut },
+      ],
+    );
   };
 
   // Same cache-only read as the header chip: no request of its own.
@@ -154,6 +172,8 @@ export default function SettingsScreen({ navigation, route }: any) {
           <Text style={[styles.profileEmail, !user.name && styles.profileEmailOnly]} numberOfLines={1}>
             {user.email}
           </Text>
+        ) : isGuest ? (
+          <Text style={styles.profileEmail}>Guest account</Text>
         ) : null}
       </View>
 
