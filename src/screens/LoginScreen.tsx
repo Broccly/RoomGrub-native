@@ -6,6 +6,7 @@ import {
   StyleSheet,
   Alert,
   Platform,
+  TouchableOpacity,
   useWindowDimensions,
 } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
@@ -15,6 +16,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../hooks/useAuth';
 import { queryClient } from '../services/queryClient';
 import ActionButton from '../components/ActionButton';
+import RoomNameSheet from '../components/RoomNameSheet';
+import { ApiError } from '../services/httpClient';
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -27,12 +30,14 @@ if (Platform.OS !== 'web') {
 }
 
 export default function LoginScreen({ navigation }: any) {
-  const { login, isAuthenticated } = useAuth();
+  const { login, loginAsGuest, isAuthenticated } = useAuth();
   const insets = useSafeAreaInsets();
   const { width: windowWidth } = useWindowDimensions();
   const taglineFontSize = Math.min(Math.max(windowWidth * 0.036, 11), 16);
   // Web only: the popup resolves via `response`, outside the button's own promise.
   const [webSigningIn, setWebSigningIn] = useState(false);
+  const [guestSheetOpen, setGuestSheetOpen] = useState(false);
+  const [guestSigningIn, setGuestSigningIn] = useState(false);
 
   const [, response, promptAsync] = useIdTokenAuthRequest({
     clientId: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID,
@@ -103,6 +108,24 @@ export default function LoginScreen({ navigation }: any) {
     }
   };
 
+  const signInAsGuest = async (name: string) => {
+    setGuestSigningIn(true);
+    try {
+      await loginAsGuest(name);
+      setGuestSheetOpen(false);
+      navigation.replace('AuthCallback');
+    } catch (error) {
+      // 429: the backend's own "Too many sign-up attempts. Try again later."
+      if (error instanceof ApiError && error.status === 429) {
+        Alert.alert('Too many attempts', error.message);
+      } else {
+        Alert.alert('Login failed', error instanceof Error ? error.message : 'Please try again.');
+      }
+    } finally {
+      setGuestSigningIn(false);
+    }
+  };
+
   return (
     <View style={styles.container}>
       <View style={styles.heroWrap}>
@@ -132,6 +155,14 @@ export default function LoginScreen({ navigation }: any) {
           <Text style={styles.googleButtonText}>Continue with Google</Text>
         </ActionButton>
 
+        <TouchableOpacity
+          style={styles.guestButton}
+          onPress={() => setGuestSheetOpen(true)}
+          accessibilityRole="button"
+        >
+          <Text style={styles.guestButtonText}>Continue as guest</Text>
+        </TouchableOpacity>
+
         <Text
           style={[styles.bottomTagline, { fontSize: taglineFontSize }]}
           numberOfLines={1}
@@ -140,6 +171,19 @@ export default function LoginScreen({ navigation }: any) {
           Smart sharing, stress free living
         </Text>
       </View>
+
+      <RoomNameSheet
+        visible={guestSheetOpen}
+        title="What should we call you?"
+        hint="Your roommates will see this name. You can change it later."
+        submitLabel="Continue"
+        placeholder="e.g. Ravi"
+        inputLabel="Your name"
+        required
+        loading={guestSigningIn}
+        onSubmit={signInAsGuest}
+        onClose={() => setGuestSheetOpen(false)}
+      />
     </View>
   );
 }
@@ -210,7 +254,18 @@ const styles = StyleSheet.create({
   googleButtonShadow: {
     width: '100%',
     borderRadius: 999,
-    marginBottom: 28,
+    marginBottom: 12,
+  },
+  guestButton: {
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    marginBottom: 16,
+  },
+  guestButtonText: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#000000',
+    textDecorationLine: 'underline',
   },
   googleButton: {
     flexDirection: 'row',
