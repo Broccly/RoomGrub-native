@@ -9,9 +9,12 @@ const USER_KEY = 'roomgrub_user';
 
 export type StoredUser = {
   id: number;
-  email: string;
+  // null for guests, who sign up with a name only.
+  email: string | null;
   name: string | null;
   profile: string | null;
+  // Missing on users saved before guest sign-up existed; those are all registered.
+  type?: 'registered' | 'guest';
 };
 
 async function getItem(key: string): Promise<string | null> {

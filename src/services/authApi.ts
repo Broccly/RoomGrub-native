@@ -16,6 +16,13 @@ export const authApi = {
       auth: false,
     }),
 
+  // Rate-limited per IP: 429 with the backend's message when exceeded.
+  guestSignup: (name: string) =>
+    request<LoginResponse>('/auth/guest', 'POST', {
+      payload: { name },
+      auth: false,
+    }),
+
   logout: (refreshToken: string) =>
     request<void>('/auth/logout', 'POST', {
       payload: { refresh_token: refreshToken },

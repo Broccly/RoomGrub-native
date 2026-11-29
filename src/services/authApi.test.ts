@@ -15,6 +15,16 @@ describe('authApi.login', () => {
   });
 });
 
+describe('authApi.guestSignup', () => {
+  it('posts the name without auth header', () => {
+    authApi.guestSignup('Ravi');
+    expect(mockedRequest).toHaveBeenCalledWith('/auth/guest', 'POST', {
+      payload: { name: 'Ravi' },
+      auth: false,
+    });
+  });
+});
+
 describe('authApi.logout', () => {
   it('posts the refresh token without auth header', () => {
     authApi.logout('refresh-abc');

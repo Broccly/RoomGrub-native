@@ -25,9 +25,22 @@ function wrapper({ children }: { children: React.ReactNode }) {
 describe('useUserRole', () => {
   beforeEach(() => jest.clearAllMocks());
 
-  it('resolves the role by matching the current user email against room members', async () => {
-    mockedUseAuth.mockReturnValue({ user: { email: 'bob@example.com' } });
+  it('resolves the role by matching the current user id against room members', async () => {
+    mockedUseAuth.mockReturnValue({ user: { id: 2, email: 'bob@example.com' } });
     mockedApi.listMembers.mockResolvedValue(mockMembers);
+
+    const { result } = renderHook(() => useUserRole(), { wrapper });
+
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.role).toBe('Member');
+  });
+
+  it("doesn't take another guest's role when the user has no email", async () => {
+    mockedUseAuth.mockReturnValue({ user: { id: 4, email: null, type: 'guest' } });
+    mockedApi.listMembers.mockResolvedValue([
+      { ...mockMembers[0], user_id: 3, email: null, role: 'Admin' },
+      { ...mockMembers[1], user_id: 4, email: null, role: 'Member' },
+    ]);
 
     const { result } = renderHook(() => useUserRole(), { wrapper });
 
@@ -46,7 +59,7 @@ describe('useUserRole', () => {
   });
 
   it('returns null role when the member list request fails', async () => {
-    mockedUseAuth.mockReturnValue({ user: { email: 'bob@example.com' } });
+    mockedUseAuth.mockReturnValue({ user: { id: 2, email: 'bob@example.com' } });
     mockedApi.listMembers.mockRejectedValue(new Error('network error'));
 
     const { result } = renderHook(() => useUserRole(), { wrapper });
