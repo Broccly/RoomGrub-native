@@ -1,12 +1,21 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Platform } from 'react-native';
-import { authApi } from '../services/authApi';
+import { authApi, LoginResponse } from '../services/authApi';
 import { clearSession, setSession, setUnauthorizedHandler } from '../services/httpClient';
 import * as tokenStorage from '../utils/tokenStorage';
 import { StoredUser } from '../utils/tokenStorage';
 import { getAuthBootstrap, setAuthBootstrap, subscribeToUser } from '../utils/authBootstrap';
 import { resetToLogin } from '../navigation/navigationRef';
 import { syncPushToken, unregisterPushToken } from '../services/pushNotifications';
+
+// Google and guest sign-in return the same body, so they start a session the same way.
+async function startSession(result: LoginResponse) {
+  await setSession(result);
+  await tokenStorage.setUser(result.user);
+  setAuthBootstrap({ user: result.user });
+  syncPushToken();
+  return result.user;
+}
 
 export function useAuth() {
   const [user, setUser] = useState<StoredUser | null>(null);
@@ -39,13 +48,16 @@ export function useAuth() {
   }, []);
 
   const login = useCallback(async (provider: 'google' | 'facebook', providerToken: string) => {
-    const result = await authApi.login(provider, providerToken);
-    await setSession(result);
-    await tokenStorage.setUser(result.user);
-    setAuthBootstrap({ user: result.user });
-    setUser(result.user);
-    syncPushToken();
-    return result.user;
+    const signedIn = await startSession(await authApi.login(provider, providerToken));
+    setUser(signedIn);
+    return signedIn;
+  }, []);
+
+  // Throws the ApiError as-is (e.g. 429 when sign-ups are rate-limited) for the caller to show.
+  const loginAsGuest = useCallback(async (name: string) => {
+    const signedIn = await startSession(await authApi.guestSignup(name));
+    setUser(signedIn);
+    return signedIn;
   }, []);
 
   // Saves profile changes and shows them on every screen at once.
@@ -83,6 +95,7 @@ export function useAuth() {
     loading,
     isAuthenticated: Boolean(user),
     login,
+    loginAsGuest,
     logout,
     updateUser,
   };

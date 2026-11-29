@@ -82,6 +82,46 @@ describe('useAuth', () => {
     expect(result.current.isAuthenticated).toBe(true);
   });
 
+  it('loginAsGuest signs up with the name and starts a session like login', async () => {
+    const guest = { id: 43, email: null, name: 'Ravi', profile: null, type: 'guest' as const };
+    mockedAuthApi.guestSignup.mockResolvedValue({
+      access_token: 'jwt-guest',
+      token_type: 'bearer',
+      expires_in: 900,
+      refresh_token: 'refresh-guest',
+      user: guest,
+    });
+
+    const { result } = renderHook(() => useAuth());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    await act(async () => {
+      await result.current.loginAsGuest('Ravi');
+    });
+
+    expect(mockedAuthApi.guestSignup).toHaveBeenCalledWith('Ravi');
+    expect(mockedTokenStorage.setRefreshToken).toHaveBeenCalledWith('refresh-guest');
+    expect(mockedTokenStorage.setUser).toHaveBeenCalledWith(guest);
+    expect(result.current.user).toEqual(guest);
+    expect(result.current.isAuthenticated).toBe(true);
+  });
+
+  it('loginAsGuest rethrows a rate-limit error and stays signed out', async () => {
+    mockedAuthApi.guestSignup.mockRejectedValue(
+      new httpClient.ApiError(429, 'Too many sign-up attempts. Try again later.'),
+    );
+
+    const { result } = renderHook(() => useAuth());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    await act(async () => {
+      await expect(result.current.loginAsGuest('Ravi')).rejects.toMatchObject({ status: 429 });
+    });
+
+    expect(mockedTokenStorage.setRefreshToken).not.toHaveBeenCalled();
+    expect(result.current.isAuthenticated).toBe(false);
+  });
+
   it('logout clears storage and state', async () => {
     mockedTokenStorage.getRefreshToken.mockResolvedValue('refresh-abc');
     mockedTokenStorage.getUser.mockResolvedValue(mockUser);
