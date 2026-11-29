@@ -124,7 +124,7 @@ export default function MembersScreen({ navigation, route }: any) {
             >
               <Avatar
                 uri={member.profile}
-                label={member.name || member.email}
+                label={member.name || member.email || '?'}
                 size={48}
                 backgroundColor="#ede9fe"
                 borderWidth={2}

@@ -201,6 +201,11 @@ describe('ExpensesScreen edit/delete', () => {
       { ...mockMembers[0], name: 'Alice Smith' },
       { ...mockMembers[1], name: null as any },
     ]);
+    // The card's payer name comes from the expense itself, as the backend sends it.
+    mockedApi.listExpenses.mockResolvedValue({
+      items: [{ ...mockExpense, user_name: 'Alice Smith' }],
+      next_cursor: null,
+    });
     await openDetail();
     fireEvent.press(screen.getByLabelText('Edit expense'));
 
@@ -281,5 +286,46 @@ describe('ExpensesScreen edit/delete', () => {
     await waitFor(() => expect(mockedApi.deleteExpense).toHaveBeenCalledWith(10, 1));
     await waitFor(() => expect(screen.queryByText('Edit Expense')).toBeNull());
     await waitFor(() => expect(screen.queryByText('Expense Details')).toBeNull(), SHEET_CLOSE);
+  });
+});
+
+describe('ExpensesScreen with a guest member', () => {
+  const ravi = { id: 3, user_id: 3, email: null, name: 'Ravi', profile: null, role: 'Member' as const, joined_at: '2026-01-03T00:00:00Z' };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockedApi.listMembers.mockResolvedValue([...mockMembers, ravi]);
+    mockedApi.listExpenses.mockResolvedValue({
+      items: [{ ...mockExpense, user: null, user_name: 'Ravi' }],
+      next_cursor: null,
+    });
+  });
+
+  it('filters by user_id when a guest chip is tapped', async () => {
+    renderWithProviders(<ExpensesScreen route={route} />);
+
+    await waitFor(() => expect(screen.getByText('Milk')).toBeTruthy());
+    // The chip row renders above the list, so the first 'Ravi' is the chip, not the card.
+    fireEvent.press(screen.getAllByText('Ravi')[0]);
+
+    await waitFor(() =>
+      expect(mockedApi.listExpenses).toHaveBeenLastCalledWith(
+        10,
+        expect.objectContaining({ user_id: 3 }),
+      ),
+    );
+    expect(mockedApi.listExpenses).not.toHaveBeenCalledWith(
+      10,
+      expect.objectContaining({ user_email: expect.anything() }),
+    );
+  });
+
+  it("shows a guest payer's name on the expense card", async () => {
+    renderWithProviders(<ExpensesScreen route={route} />);
+
+    await waitFor(() => expect(screen.getByText('Milk')).toBeTruthy());
+    // One for the filter chip, one for the card's payer.
+    expect(screen.getAllByText('Ravi')).toHaveLength(2);
+    expect(screen.queryByText('Unknown')).toBeNull();
   });
 });

@@ -340,7 +340,7 @@ export default function AddGroceryScreen({ route }: any) {
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.splitRow}>
             {members.map((m) => {
               const selected = participantIds.includes(m.user_id);
-              const label = m.user_id === user?.id ? 'You' : m.name || m.email;
+              const label = m.user_id === user?.id ? 'You' : m.name || m.email || '?';
               return (
                 <TouchableOpacity
                   key={m.user_id}
@@ -353,7 +353,7 @@ export default function AddGroceryScreen({ route }: any) {
                   <View style={[styles.avatarRing, selected ? styles.avatarRingOn : styles.avatarRingOff]}>
                     <Avatar
                       uri={m.profile}
-                      label={m.name || m.email}
+                      label={m.name || m.email || '?'}
                       size={36}
                       fontSize={14}
                       backgroundColor={colors.purpleAvatar}
@@ -563,7 +563,7 @@ export default function AddGroceryScreen({ route }: any) {
             <Text style={styles.menuTitle}>Paid by</Text>
             {members.map((m) => {
               const selected = m.user_id === payerId;
-              const label = m.user_id === user?.id ? 'You' : m.name || m.email;
+              const label = m.user_id === user?.id ? 'You' : m.name || m.email || '?';
               return (
                 <TouchableOpacity
                   key={m.user_id}
@@ -574,7 +574,7 @@ export default function AddGroceryScreen({ route }: any) {
                 >
                   <Avatar
                     uri={m.profile}
-                    label={m.name || m.email}
+                    label={m.name || m.email || '?'}
                     size={28}
                     fontSize={12}
                     backgroundColor={colors.purpleAvatar}

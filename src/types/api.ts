@@ -48,7 +48,8 @@ export type DashboardResponse = {
 export type UserSummary = {
   id: number;
   user_id: number;
-  email: string;
+  // null for guests.
+  email: string | null;
   name: string | null;
   profile: string | null;
   role: Role;
@@ -72,7 +73,9 @@ export type MemberDetail = UserSummary & {
 export type ExpenseItem = {
   id: number;
   room: number;
-  user: string;
+  // Payer's email; null when the payer is a guest.
+  user: string | null;
+  user_name: string | null;
   material: string;
   money: number;
   created_at: string;
