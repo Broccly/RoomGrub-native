@@ -78,15 +78,10 @@ describe('api', () => {
     });
   });
 
-  it('settleAll includes filters, defaulting to null', () => {
-    api.settleAll(10, [{ user_email: 'a@x.com', pending_amount: 5 }]);
+  it('settleAll identifies members by user_id', () => {
+    api.settleAll(10, [{ user_id: 2, pending_amount: 5 }]);
     expect(mockedRequest).toHaveBeenCalledWith('/rooms/10/splits/settle-all', 'POST', {
-      payload: {
-        members: [{ user_email: 'a@x.com', pending_amount: 5 }],
-        date_from: null,
-        date_to: null,
-        member_emails: null,
-      },
+      payload: { members: [{ user_id: 2, pending_amount: 5 }] },
     });
   });
 

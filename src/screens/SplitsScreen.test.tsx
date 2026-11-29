@@ -62,11 +62,34 @@ describe('SplitsScreen', () => {
       expect(mockedApi.settleAll).toHaveBeenCalledWith(
         10,
         [
-          { user_email: 'alice@example.com', pending_amount: 50 },
-          { user_email: 'bob@example.com', pending_amount: -50 },
+          { user_id: 1, pending_amount: 50 },
+          { user_id: 2, pending_amount: -50 },
         ],
-        { date_from: null, date_to: null, member_emails: null },
       ),
+    );
+  });
+
+  it('shows and settles a guest who has no email', async () => {
+    mockedUseUserRole.mockReturnValue({ role: 'Admin' });
+    mockedApi.getSplits.mockResolvedValue({
+      ...mockSplitsData,
+      members: [
+        mockSplitsData.members[0],
+        { ...mockSplitsData.members[1], user_email: null, name: 'Ravi' },
+      ],
+      settlements: [{ ...mockSplitsData.settlements[0], from_user_email: null, from_name: 'Ravi' }],
+    });
+    mockedApi.settleAll.mockResolvedValue(undefined);
+    renderWithProviders(<SplitsScreen />);
+
+    await waitFor(() => expect(screen.getAllByText('Ravi').length).toBeGreaterThan(0));
+    fireEvent.press(screen.getByText(/Settle All/));
+
+    await waitFor(() =>
+      expect(mockedApi.settleAll).toHaveBeenCalledWith(10, [
+        { user_id: 1, pending_amount: 50 },
+        { user_id: 2, pending_amount: -50 },
+      ]),
     );
   });
 });

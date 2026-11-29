@@ -114,7 +114,7 @@ export default function HomeScreen({ navigation }: any) {
     .map((s) => {
       const owesMe = s.to_user_id === myId;
       const otherId = owesMe ? s.from_user_id : s.to_user_id;
-      const otherName = (owesMe ? s.from_name || s.from_user_email : s.to_name || s.to_user_email);
+      const otherName = (owesMe ? s.from_name || s.from_user_email : s.to_name || s.to_user_email) || '?';
       return {
         key: `${s.from_user_id}-${s.to_user_id}`,
         owesMe,
@@ -236,7 +236,7 @@ export default function HomeScreen({ navigation }: any) {
         </View>
 
         {memberRows.map(({ member, isMe, spent }) => {
-          const label = member.name || member.email;
+          const label = member.name || member.email || '?';
           // Full bar = the whole room total, so the bar matches the percentage.
           const barWidth = roomTotal > 0 ? `${(spent / roomTotal) * 100}%` : '0%';
           return (

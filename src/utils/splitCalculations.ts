@@ -9,7 +9,7 @@ export type MemberBalance = {
 export type SplitsFilterOptions = {
   dateFrom?: Date | null;
   dateTo?: Date | null;
-  memberEmails?: string[];
+  memberIds?: number[];
 };
 
 export type ComputedSplits = {
@@ -41,10 +41,10 @@ export function computeSplitsFiltered(
   data: SplitsData,
   options: SplitsFilterOptions = {},
 ): ComputedSplits {
-  const memberEmailSet = options.memberEmails?.length ? new Set(options.memberEmails) : null;
+  const memberIdSet = options.memberIds?.length ? new Set(options.memberIds) : null;
 
-  const members = memberEmailSet
-    ? data.members.filter((m) => memberEmailSet.has(m.user_email))
+  const members = memberIdSet
+    ? data.members.filter((m) => memberIdSet.has(m.user_id))
     : data.members;
 
   const filteredExpenses = filterExpenses(data.unsettled_expenses, options);
@@ -63,9 +63,9 @@ export function computeSplitsFiltered(
     (mb) => Math.abs(mb.balance) > BALANCE_EPSILON,
   );
 
-  const settlements = memberEmailSet
+  const settlements = memberIdSet
     ? data.settlements.filter(
-        (s) => memberEmailSet.has(s.from_user_email) && memberEmailSet.has(s.to_user_email),
+        (s) => memberIdSet.has(s.from_user_id) && memberIdSet.has(s.to_user_id),
       )
     : data.settlements;
 
