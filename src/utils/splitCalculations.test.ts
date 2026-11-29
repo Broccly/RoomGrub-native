@@ -46,11 +46,12 @@ describe('computeSplitsFiltered', () => {
     expect(result.totalPendingExpenses).toBe(20);
   });
 
-  it('filters members and settlements by memberEmails', () => {
-    const result = computeSplitsFiltered(mockSplitsData, { memberEmails: ['alice@example.com'] });
+  it('filters members and settlements by memberIds', () => {
+    const alice = mockSplitsData.members[0];
+    const result = computeSplitsFiltered(mockSplitsData, { memberIds: [alice.user_id] });
 
     expect(result.memberBalances).toHaveLength(1);
-    expect(result.memberBalances[0].member.user_email).toBe('alice@example.com');
+    expect(result.memberBalances[0].member.user_id).toBe(alice.user_id);
     expect(result.settlements).toHaveLength(0);
   });
 

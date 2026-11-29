@@ -1,4 +1,5 @@
 import React from 'react';
+import { Alert } from 'react-native';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -7,6 +8,7 @@ import { useAuth } from '../hooks/useAuth';
 import { GoogleSignin, isSuccessResponse } from '@react-native-google-signin/google-signin';
 import { testSafeAreaMetrics } from '../test-utils/renderWithProviders';
 import { queryClient } from '../services/queryClient';
+import { ApiError } from '../services/httpClient';
 
 jest.mock('../hooks/useAuth');
 
@@ -95,5 +97,70 @@ describe('LoginScreen', () => {
 
     await waitFor(() => expect(mockedGoogleSignin.signIn).toHaveBeenCalled());
     expect(login).not.toHaveBeenCalled();
+  });
+
+  describe('guest sign-in', () => {
+    function openGuestSheet() {
+      fireEvent.press(screen.getByText('Continue as guest'));
+      expect(screen.getByText('What should we call you?')).toBeTruthy();
+    }
+
+    it('signs up with the trimmed name and navigates to AuthCallback', async () => {
+      const loginAsGuest = jest.fn().mockResolvedValue({ id: 43, email: null, name: 'Ravi', type: 'guest' });
+      mockedUseAuth.mockReturnValue({ login: jest.fn(), loginAsGuest, isAuthenticated: false });
+
+      const navigation = renderLogin();
+      openGuestSheet();
+      fireEvent.changeText(screen.getByLabelText('Your name'), '  Ravi  ');
+      fireEvent.press(screen.getByText('Continue'));
+
+      await waitFor(() => expect(loginAsGuest).toHaveBeenCalledWith('Ravi'));
+      await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith('AuthCallback'));
+    });
+
+    it('does not submit a blank name', () => {
+      const loginAsGuest = jest.fn();
+      mockedUseAuth.mockReturnValue({ login: jest.fn(), loginAsGuest, isAuthenticated: false });
+
+      renderLogin();
+      openGuestSheet();
+      fireEvent.changeText(screen.getByLabelText('Your name'), '   ');
+      fireEvent.press(screen.getByText('Continue'));
+
+      expect(loginAsGuest).not.toHaveBeenCalled();
+    });
+
+    it("shows the backend's message when sign-ups are rate-limited", async () => {
+      const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+      const loginAsGuest = jest
+        .fn()
+        .mockRejectedValue(new ApiError(429, 'Too many sign-up attempts. Try again later.'));
+      mockedUseAuth.mockReturnValue({ login: jest.fn(), loginAsGuest, isAuthenticated: false });
+
+      const navigation = renderLogin();
+      openGuestSheet();
+      fireEvent.changeText(screen.getByLabelText('Your name'), 'Ravi');
+      fireEvent.press(screen.getByText('Continue'));
+
+      await waitFor(() =>
+        expect(alertSpy).toHaveBeenCalledWith('Too many attempts', 'Too many sign-up attempts. Try again later.'),
+      );
+      expect(navigation.replace).not.toHaveBeenCalled();
+      alertSpy.mockRestore();
+    });
+
+    it('shows a generic login failure for other errors', async () => {
+      const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+      const loginAsGuest = jest.fn().mockRejectedValue(new Error('Failed to reach backend'));
+      mockedUseAuth.mockReturnValue({ login: jest.fn(), loginAsGuest, isAuthenticated: false });
+
+      renderLogin();
+      openGuestSheet();
+      fireEvent.changeText(screen.getByLabelText('Your name'), 'Ravi');
+      fireEvent.press(screen.getByText('Continue'));
+
+      await waitFor(() => expect(alertSpy).toHaveBeenCalledWith('Login failed', 'Failed to reach backend'));
+      alertSpy.mockRestore();
+    });
   });
 });

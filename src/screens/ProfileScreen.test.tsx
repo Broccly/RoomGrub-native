@@ -52,6 +52,17 @@ describe('ProfileScreen', () => {
     expect(screen.getByText('alice@example.com')).toBeTruthy();
   });
 
+  it('shows a guest their account type and that only this device can open it', async () => {
+    const guest = { id: 43, email: null, name: 'Ravi', profile: null, type: 'guest' as const };
+    mockedUseAuth.mockReturnValue({ user: guest, updateUser });
+    mockedApi.getMe.mockResolvedValue(guest);
+    await renderScreen();
+
+    expect(screen.queryByText('Email')).toBeNull();
+    expect(screen.getByText('Guest')).toBeTruthy();
+    expect(screen.getByText(/Signing out or uninstalling the app loses this account/)).toBeTruthy();
+  });
+
   it('saves a trimmed name, updates the signed-in user and goes back', async () => {
     mockedApi.updateMe.mockResolvedValue({ ...me, name: 'Alice B' });
     const { navigation, queryClient } = await renderScreen();

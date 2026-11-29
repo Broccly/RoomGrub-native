@@ -69,6 +69,7 @@ export const mockExpense: ExpenseItem = {
   id: 1,
   room: 10,
   user: 'alice@example.com',
+  user_name: 'Alice',
   material: 'Milk',
   money: 50,
   created_at: '2026-07-01T00:00:00Z',

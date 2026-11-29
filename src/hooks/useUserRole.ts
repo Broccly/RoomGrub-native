@@ -12,7 +12,8 @@ export default function useUserRole() {
     queryKey: roomId ? queryKeys.members(roomId) : ['members', 'disabled'],
     queryFn: () => api.listMembers(roomId!),
     enabled: !!user && !!roomId,
-    select: (members) => members.find((m) => m.email === user?.email)?.role ?? null,
+    // By id: guests have no email, and null === null would match another guest.
+    select: (members) => members.find((m) => m.user_id === user?.id)?.role ?? null,
   });
 
   return { role: role ?? null, loading: !!user && !!roomId && isPending };

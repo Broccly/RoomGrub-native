@@ -149,6 +149,14 @@ export default function ProfileScreen({ navigation }: any) {
             <Text style={[styles.label, styles.labelSpaced]}>Email</Text>
             <Text style={styles.readOnly}>{user.email}</Text>
           </>
+        ) : user?.type === 'guest' ? (
+          <>
+            <Text style={[styles.label, styles.labelSpaced]}>Account</Text>
+            <Text style={styles.readOnly}>Guest</Text>
+            <Text style={styles.hint}>
+              Only this device can open it. Signing out or uninstalling the app loses this account.
+            </Text>
+          </>
         ) : null}
       </View>
 

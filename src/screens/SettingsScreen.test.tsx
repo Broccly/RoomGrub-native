@@ -55,6 +55,46 @@ describe('SettingsScreen', () => {
     expect(navigation.reset).not.toHaveBeenCalled();
   });
 
+  it('asks a guest to confirm before signing out, since they cannot sign back in', async () => {
+    mockedUseUserRole.mockReturnValue({ role: 'Member' });
+    const logout = jest.fn().mockResolvedValue(undefined);
+    mockedUseAuth.mockReturnValue({
+      user: { id: 43, email: null, name: 'Ravi', profile: null, type: 'guest' },
+      logout,
+    });
+    // Leave the dialog open: the global setup would auto-confirm it.
+    const alertSpy = jest.spyOn(Alert, 'alert').mockImplementationOnce(() => {});
+
+    renderWithProviders(<SettingsScreen navigation={makeNavigationMock()} route={route} />);
+    fireEvent.press(screen.getByText('Sign out'));
+
+    expect(alertSpy).toHaveBeenCalledWith('Sign out of guest account?', expect.any(String), expect.any(Array));
+    expect(logout).not.toHaveBeenCalled();
+
+    const buttons = alertSpy.mock.calls[0][2]!;
+    await act(async () => {
+      buttons.find((b) => b.text === 'Sign out')!.onPress!();
+    });
+    expect(logout).toHaveBeenCalled();
+  });
+
+  it('keeps a guest signed in when they cancel the sign-out warning', () => {
+    mockedUseUserRole.mockReturnValue({ role: 'Member' });
+    const logout = jest.fn();
+    mockedUseAuth.mockReturnValue({
+      user: { id: 43, email: null, name: 'Ravi', profile: null, type: 'guest' },
+      logout,
+    });
+    // Leave the dialog open: the global setup would auto-confirm it.
+    const alertSpy = jest.spyOn(Alert, 'alert').mockImplementationOnce(() => {});
+
+    renderWithProviders(<SettingsScreen navigation={makeNavigationMock()} route={route} />);
+    fireEvent.press(screen.getByText('Sign out'));
+    alertSpy.mock.calls[0][2]!.find((b) => b.style === 'cancel')?.onPress?.();
+
+    expect(logout).not.toHaveBeenCalled();
+  });
+
   it('deletes the room after confirmation and resets to RoomsList', async () => {
     mockedUseUserRole.mockReturnValue({ role: 'Admin' });
     mockedApi.deleteRoom.mockResolvedValue(undefined);
@@ -184,6 +224,17 @@ describe('SettingsScreen profile header', () => {
     renderWithProviders(<SettingsScreen navigation={makeNavigationMock()} route={route} />);
 
     expect(screen.getAllByText('alice@example.com')).toHaveLength(1);
+  });
+
+  it('labels a guest as a guest account where the email would be', () => {
+    mockedUseAuth.mockReturnValue({
+      user: { id: 43, email: null, name: 'Ravi', profile: null, type: 'guest' },
+      logout: jest.fn(),
+    });
+    renderWithProviders(<SettingsScreen navigation={makeNavigationMock()} route={route} />);
+
+    expect(screen.getByText('Ravi')).toBeTruthy();
+    expect(screen.getByText('Guest account')).toBeTruthy();
   });
 
   it('lists the account options first and the room options last', () => {

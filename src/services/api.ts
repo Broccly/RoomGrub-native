@@ -107,23 +107,10 @@ export const api = {
       query: limit === undefined ? undefined : { limit },
     }),
 
-  settleOne: (roomId: number, userEmail: string, pendingAmount: number) =>
-    request<void>(`/rooms/${roomId}/splits/settle`, 'POST', {
-      payload: { user_email: userEmail, pending_amount: pendingAmount },
-    }),
-
-  settleAll: (
-    roomId: number,
-    members: Array<{ user_email: string; pending_amount: number }>,
-    filters?: { date_from?: string | null; date_to?: string | null; member_emails?: string[] | null },
-  ) =>
+  // By user_id: guests have no email.
+  settleAll: (roomId: number, members: Array<{ user_id: number; pending_amount: number }>) =>
     request<void>(`/rooms/${roomId}/splits/settle-all`, 'POST', {
-      payload: {
-        members,
-        date_from: filters?.date_from ?? null,
-        date_to: filters?.date_to ?? null,
-        member_emails: filters?.member_emails ?? null,
-      },
+      payload: { members },
     }),
 
   createInvite: (roomId: number) =>

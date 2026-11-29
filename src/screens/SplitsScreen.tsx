@@ -44,17 +44,17 @@ function ShareCard({ computed }: { computed: ComputedSplits }) {
         </View>
       </View>
       {computed.memberBalances.map((mb) => (
-        <View key={mb.member.user_email} style={styles.shareMemberRow}>
+        <View key={mb.member.user_id} style={styles.shareMemberRow}>
           <Avatar
             uri={mb.member.profile}
-            label={mb.member.name || mb.member.user_email}
+            label={mb.member.name || mb.member.user_email || '?'}
             size={32}
             fontSize={14}
             backgroundColor={colors.purpleAvatar}
             textColor={colors.textSecondary}
             style={styles.shareAvatar}
           />
-          <Text style={styles.shareMemberName}>{mb.member.name || mb.member.user_email}</Text>
+          <Text style={styles.shareMemberName}>{mb.member.name || mb.member.user_email || '?'}</Text>
           <View style={{ flex: 1 }} />
           <Text style={[styles.shareMemberAmount, { color: statusColors[mb.status].text }]}>
             {mb.status === 'even' ? '₹0' : formatAmount(mb.balance)}
@@ -82,9 +82,9 @@ export default function SplitsScreen() {
   const splitsData = splitsQuery.data ?? null;
 
   const computed: ComputedSplits | null = splitsData ? computeSplitsFiltered(splitsData, {}) : null;
-  const profileByEmail: Record<string, string | null> = {};
+  const profileById: Record<number, string | null> = {};
   computed?.memberBalances.forEach((mb) => {
-    profileByEmail[mb.member.user_email] = mb.member.profile;
+    profileById[mb.member.user_id] = mb.member.profile;
   });
 
   const settleAllMutation = useMutation({
@@ -93,10 +93,9 @@ export default function SplitsScreen() {
       return api.settleAll(
         roomId,
         computed.pendingSettlements.map((mb) => ({
-          user_email: mb.member.user_email,
+          user_id: mb.member.user_id,
           pending_amount: mb.balance,
         })),
-        { date_from: null, date_to: null, member_emails: null },
       );
     },
     onSuccess: () => {
@@ -198,20 +197,20 @@ export default function SplitsScreen() {
 
               return (
                 <View
-                  key={mb.member.user_email}
+                  key={mb.member.user_id}
                   style={[styles.memberCard, { backgroundColor: sc.bg, borderColor: sc.border }]}
                 >
                   <View style={styles.memberHeader}>
                     <Avatar
                       uri={mb.member.profile}
-                      label={mb.member.name || mb.member.user_email}
+                      label={mb.member.name || mb.member.user_email || '?'}
                       size={44}
                       backgroundColor={colors.purpleAvatar}
                       textColor={colors.textSecondary}
                       style={styles.avatarFallback}
                     />
                     <View style={styles.memberInfo}>
-                      <Text style={styles.memberName}>{mb.member.name || mb.member.user_email}</Text>
+                      <Text style={styles.memberName}>{mb.member.name || mb.member.user_email || '?'}</Text>
                       <Text style={styles.pendingText}>
                         {mb.status === 'credit' ? 'Gets back' : mb.status === 'debit' ? 'Owes' : 'Settled up'}
                       </Text>
@@ -228,15 +227,15 @@ export default function SplitsScreen() {
               <View style={styles.whoPaysSection}>
                 <Text style={styles.whoPaysHeading}>Who Pays Whom</Text>
                 {computed.settlements.map((s, idx) => {
-                  const fromProfile = profileByEmail[s.from_user_email];
-                  const toProfile = profileByEmail[s.to_user_email];
-                  const fromLabel = s.from_name || s.from_user_email;
-                  const toLabel = s.to_name || s.to_user_email;
+                  const fromProfile = profileById[s.from_user_id];
+                  const toProfile = profileById[s.to_user_id];
+                  const fromLabel = s.from_name || s.from_user_email || '?';
+                  const toLabel = s.to_name || s.to_user_email || '?';
                   const fromFirstName = fromLabel.split(' ')[0];
                   const toFirstName = toLabel.split(' ')[0];
 
                   return (
-                    <View key={`${s.from_user_email}-${s.to_user_email}-${idx}`} style={styles.whoPaysCard}>
+                    <View key={`${s.from_user_id}-${s.to_user_id}-${idx}`} style={styles.whoPaysCard}>
                       <Avatar
                         uri={fromProfile}
                         label={fromLabel}

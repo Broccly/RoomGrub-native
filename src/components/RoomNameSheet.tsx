@@ -20,6 +20,9 @@ type RoomNameSheetProps = {
   title: string;
   hint: string;
   submitLabel: string;
+  // Defaults suit a room name; the guest sign-up asks for a person's name.
+  placeholder?: string;
+  inputLabel?: string;
   // Filled into the field each time the sheet opens.
   initialName?: string | null;
   // When set, Submit stays disabled until the name has a non-space character.
@@ -35,6 +38,8 @@ export default function RoomNameSheet({
   title,
   hint,
   submitLabel,
+  placeholder = 'e.g. Flat 302',
+  inputLabel = 'Room name',
   initialName,
   required = false,
   loading = false,
@@ -67,7 +72,7 @@ export default function RoomNameSheet({
             style={styles.input}
             value={name}
             onChangeText={setName}
-            placeholder="e.g. Flat 302"
+            placeholder={placeholder}
             placeholderTextColor={colors.textMuted}
             maxLength={MAX_ROOM_NAME_LENGTH}
             autoFocus
@@ -75,7 +80,7 @@ export default function RoomNameSheet({
             returnKeyType="done"
             onSubmitEditing={submit}
             editable={!loading}
-            accessibilityLabel="Room name"
+            accessibilityLabel={inputLabel}
           />
           <Text style={styles.hint}>{hint}</Text>
 

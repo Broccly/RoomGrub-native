@@ -48,7 +48,8 @@ export type DashboardResponse = {
 export type UserSummary = {
   id: number;
   user_id: number;
-  email: string;
+  // null for guests.
+  email: string | null;
   name: string | null;
   profile: string | null;
   role: Role;
@@ -72,7 +73,9 @@ export type MemberDetail = UserSummary & {
 export type ExpenseItem = {
   id: number;
   room: number;
-  user: string;
+  // Payer's email; null when the payer is a guest.
+  user: string | null;
+  user_name: string | null;
   material: string;
   money: number;
   created_at: string;
@@ -86,7 +89,8 @@ export type PaginatedExpenses = {
 
 export type SplitMemberBalance = {
   user_id: number;
-  user_email: string;
+  // null for guests, who sign up with a name only.
+  user_email: string | null;
   name: string | null;
   profile: string | null;
   // null for someone who has left the room but still has a balance.
@@ -110,10 +114,10 @@ export type UnsettledExpense = {
 
 export type SplitSettlement = {
   from_user_id: number;
-  from_user_email: string;
+  from_user_email: string | null;
   from_name: string | null;
   to_user_id: number;
-  to_user_email: string;
+  to_user_email: string | null;
   to_name: string | null;
   amount: number;
 };

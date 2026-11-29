@@ -50,7 +50,8 @@ export default function ExpensesScreen({ route }: any) {
   const [debouncedSearch, setDebouncedSearch] = useState('');
 
   // Filters
-  const [selectedMember, setSelectedMember] = useState<string | null>(null);
+  // A user_id: guests have no email to filter by.
+  const [selectedMember, setSelectedMember] = useState<number | null>(null);
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [showSettled, setShowSettled] = useState(false);
@@ -85,7 +86,7 @@ export default function ExpensesScreen({ route }: any) {
     limit: PAGE_SIZE,
     settled: showSettled ? undefined : 'false',
     search: debouncedSearch || undefined,
-    user_email: selectedMember || undefined,
+    user_id: selectedMember ?? undefined,
     date_from: dateFrom || undefined,
     date_to: dateTo || undefined,
   };
@@ -131,14 +132,6 @@ export default function ExpensesScreen({ route }: any) {
       ? detailQuery.error.message
       : 'Failed to load expense details'
     : '';
-
-  const memberNameByEmail = useMemo(() => {
-    const map: Record<string, string> = {};
-    members.forEach((m) => {
-      if (m.email) map[m.email] = m.name || m.email;
-    });
-    return map;
-  }, [members]);
 
   const groupedExpenses = useMemo(() => {
     const groups: Record<string, { monthKey: string; monthName: string; expenses: ExpenseItem[]; total: number }> = {};
@@ -371,7 +364,7 @@ export default function ExpensesScreen({ route }: any) {
       );
     }
 
-    const userDisplayName = memberNameByEmail[item.user] || item.user;
+    const userDisplayName = item.user_name || item.user;
 
     return (
       <TouchableOpacity
@@ -451,10 +444,10 @@ export default function ExpensesScreen({ route }: any) {
           {members.map((m) => (
             <TouchableOpacity
               key={m.user_id}
-              style={[styles.chip, selectedMember === m.email && styles.chipActive]}
-              onPress={() => setSelectedMember(selectedMember === m.email ? null : m.email)}
+              style={[styles.chip, selectedMember === m.user_id && styles.chipActive]}
+              onPress={() => setSelectedMember(selectedMember === m.user_id ? null : m.user_id)}
             >
-              <Text style={[styles.chipText, selectedMember === m.email && styles.chipTextActive]}>
+              <Text style={[styles.chipText, selectedMember === m.user_id && styles.chipTextActive]}>
                 {m.name || m.email}
               </Text>
             </TouchableOpacity>
@@ -686,7 +679,7 @@ export default function ExpensesScreen({ route }: any) {
                   {members.map((m) => {
                     const selected = editParticipantIds.includes(m.user_id);
                     const isPayer = m.user_id === payerId;
-                    const label = m.name || m.email;
+                    const label = m.name || m.email || '?';
                     return (
                       <TouchableOpacity
                         key={m.user_id}
