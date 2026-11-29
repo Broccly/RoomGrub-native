@@ -32,6 +32,7 @@ describe('invite flow', () => {
     mockedApi.createInvite.mockResolvedValue({
       token: 'shared-token',
       room_id: 10,
+      room_name: null,
       invited_by_email: 'alice@example.com',
       days_left: 5,
     });

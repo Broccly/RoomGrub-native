@@ -176,4 +176,78 @@ describe('useAuth', () => {
     expect(next.result.current.user).toBeNull();
     expect(next.result.current.isAuthenticated).toBe(false);
   });
+  it('updateUser saves the change and shows it in every mounted useAuth', async () => {
+    mockedTokenStorage.getRefreshToken.mockResolvedValue('refresh-abc');
+    mockedTokenStorage.getUser.mockResolvedValue(mockUser);
+
+    // e.g. the header avatar and the Profile screen.
+    const header = renderHook(() => useAuth());
+    const profile = renderHook(() => useAuth());
+    await waitFor(() => expect(header.result.current.isAuthenticated).toBe(true));
+    await waitFor(() => expect(profile.result.current.isAuthenticated).toBe(true));
+
+    await act(async () => {
+      await profile.result.current.updateUser({ name: 'Alice B' });
+    });
+
+    const updated = { ...mockUser, name: 'Alice B' };
+    expect(mockedTokenStorage.setUser).toHaveBeenCalledWith(updated);
+    expect(profile.result.current.user).toEqual(updated);
+    expect(header.result.current.user).toEqual(updated);
+
+    // A screen mounted later starts from the updated user too.
+    const later = renderHook(() => useAuth());
+    await waitFor(() => expect(later.result.current.loading).toBe(false));
+    expect(later.result.current.user).toEqual(updated);
+  });
+
+  it('updateUser does nothing when signed out', async () => {
+    const { result } = renderHook(() => useAuth());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    await act(async () => {
+      await result.current.updateUser({ name: 'Alice B' });
+    });
+
+    expect(mockedTokenStorage.setUser).not.toHaveBeenCalled();
+    expect(result.current.user).toBeNull();
+  });
+
+  it('a login shows the new user in every mounted useAuth', async () => {
+    // AppNavigator's useAuth stays mounted across sign-out and the next sign-in.
+    mockedAuthApi.login.mockResolvedValue({
+      access_token: 'jwt-new',
+      token_type: 'bearer',
+      expires_in: 900,
+      refresh_token: 'refresh-new',
+      user: mockUser,
+    });
+    const navigator = renderHook(() => useAuth());
+    const login = renderHook(() => useAuth());
+    await waitFor(() => expect(navigator.result.current.loading).toBe(false));
+    await waitFor(() => expect(login.result.current.loading).toBe(false));
+
+    await act(async () => {
+      await login.result.current.login('google', 'id-token');
+    });
+
+    expect(navigator.result.current.user).toEqual(mockUser);
+  });
+
+  it('stops updating a useAuth after it unmounts', async () => {
+    mockedTokenStorage.getRefreshToken.mockResolvedValue('refresh-abc');
+    mockedTokenStorage.getUser.mockResolvedValue(mockUser);
+    const gone = renderHook(() => useAuth());
+    const kept = renderHook(() => useAuth());
+    await waitFor(() => expect(kept.result.current.isAuthenticated).toBe(true));
+    await waitFor(() => expect(gone.result.current.isAuthenticated).toBe(true));
+    gone.unmount();
+
+    await act(async () => {
+      await kept.result.current.updateUser({ name: 'Alice B' });
+    });
+
+    expect(kept.result.current.user?.name).toBe('Alice B');
+    expect(gone.result.current.user?.name).toBe('Alice');
+  });
 });

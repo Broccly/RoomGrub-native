@@ -15,6 +15,7 @@ describe('InviteMemberScreen', () => {
     mockedApi.createInvite.mockResolvedValue({
       token: 'tok123',
       room_id: 10,
+      room_name: null,
       invited_by_email: 'alice@example.com',
       days_left: 7,
     });

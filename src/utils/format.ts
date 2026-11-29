@@ -1,3 +1,7 @@
+// Rooms created before rooms had names fall back to their id.
+export const roomLabel = (room: { id: number; name: string | null | undefined }): string =>
+  room.name || `Room #${room.id}`;
+
 export const formatCurrency = (amount: number): string => {
   return `₹${parseFloat(String(amount)).toFixed(2)}`;
 };

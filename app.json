@@ -27,6 +27,10 @@
       "googleServicesFile": "./google-services.json",
       "permissions": [
         "android.permission.POST_NOTIFICATIONS"
+      ],
+      "blockedPermissions": [
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
       ]
     },
     "web": {
@@ -36,6 +40,14 @@
     "plugins": [
       "@react-native-community/datetimepicker",
       "expo-secure-store",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "RoomGrub uses your photos so you can set a profile picture.",
+          "cameraPermission": false,
+          "microphonePermission": false
+        }
+      ],
       "expo-asset",
       [
         "expo-splash-screen",

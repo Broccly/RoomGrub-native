@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   View,
   Text,
@@ -14,17 +14,20 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Avatar from '../components/Avatar';
 import { useAuth } from '../hooks/useAuth';
 import ActionButton from '../components/ActionButton';
+import RoomNameSheet from '../components/RoomNameSheet';
 import { api } from '../services/api';
 import { queryKeys } from '../services/queryClient';
 import { colors } from '../theme/colors';
 import { showAlert } from '../utils/alert';
+import { roomLabel } from '../utils/format';
 
 const MAX_VISIBLE_AVATARS = 4;
 
 export default function RoomsListScreen({ navigation }: any) {
-  const { user, logout } = useAuth();
+  const { user } = useAuth();
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
+  const [createSheetOpen, setCreateSheetOpen] = useState(false);
 
   const roomsQuery = useQuery({
     queryKey: queryKeys.rooms,
@@ -34,8 +37,10 @@ export default function RoomsListScreen({ navigation }: any) {
   const rooms = roomsQuery.data ?? [];
 
   const createRoomMutation = useMutation({
-    mutationFn: api.createRoom,
+    // A blank name creates the room without one.
+    mutationFn: (name: string) => api.createRoom(name || undefined),
     onSuccess: (room) => {
+      setCreateSheetOpen(false);
       queryClient.invalidateQueries({ queryKey: queryKeys.rooms });
       navigation.navigate('RoomHome', { room_id: room.id });
     },
@@ -72,15 +77,22 @@ export default function RoomsListScreen({ navigation }: any) {
             <Text style={styles.greetingTitle}>Hi {(user?.name || user?.email || 'there').split(' ')[0]} 👋</Text>
             <Text style={styles.greetingSubtitle}>Your Rooms</Text>
           </View>
-          <ActionButton
-            onPress={logout}
-            style={styles.logoutBtn}
-            indicatorColor={colors.textLight}
-            shimmer={false}
-            accessibilityLabel="Sign out"
+          <TouchableOpacity
+            // No room_id: Settings shows only the account options.
+            onPress={() => navigation.navigate('Settings')}
+            accessibilityRole="button"
+            accessibilityLabel="Your profile"
           >
-            <Ionicons name="log-out-outline" size={22} color={colors.textLight} />
-          </ActionButton>
+            <Avatar
+              uri={user?.profile}
+              label={user?.name || user?.email || '?'}
+              size={36}
+              backgroundColor={colors.purpleAvatar}
+              borderWidth={1.5}
+              borderColor={colors.purpleAvatarBorder}
+              textColor={colors.brand}
+            />
+          </TouchableOpacity>
         </View>
 
         {rooms.length === 0 && loadError ? (
@@ -105,7 +117,7 @@ export default function RoomsListScreen({ navigation }: any) {
                 activeOpacity={0.7}
                 onPress={() => navigation.navigate('RoomHome', { room_id: room.id })}
               >
-                <Text style={styles.roomName}>Room #{room.id}</Text>
+                <Text style={styles.roomName} numberOfLines={1}>{roomLabel(room)}</Text>
 
                 <View style={styles.avatarRow}>
                   {visibleMembers.map((member, index) => (
@@ -137,12 +149,21 @@ export default function RoomsListScreen({ navigation }: any) {
 
       <ActionButton
         style={[styles.newRoomButton, { bottom: insets.bottom + 24 }]}
-        onPress={() => createRoomMutation.mutate()}
-        loading={createRoomMutation.isPending}
+        onPress={() => setCreateSheetOpen(true)}
       >
         <Ionicons name="add" size={20} color="#fff" />
         <Text style={styles.newRoomButtonText}>New Room</Text>
       </ActionButton>
+
+      <RoomNameSheet
+        visible={createSheetOpen}
+        title="Create a room"
+        hint="Optional. Leave it blank to name it later."
+        submitLabel="Create"
+        loading={createRoomMutation.isPending}
+        onSubmit={(name) => createRoomMutation.mutate(name)}
+        onClose={() => setCreateSheetOpen(false)}
+      />
     </View>
   );
 }
@@ -159,7 +180,6 @@ const styles = StyleSheet.create({
   },
   greetingTitle: { fontSize: 24, fontWeight: '700', color: colors.textPrimary },
   greetingSubtitle: { fontSize: 14, color: colors.textLight, marginTop: 2 },
-  logoutBtn: { padding: 8 },
   emptyState: { alignItems: 'center', paddingVertical: 64, gap: 12 },
   emptyText: { color: colors.textLight, fontSize: 15, textAlign: 'center' },
   card: {

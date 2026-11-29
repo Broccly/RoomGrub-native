@@ -1,4 +1,15 @@
-import { formatAmount, formatCurrency, formatDate, formatMonthYear, formatShortDate } from './format';
+import { formatAmount, formatCurrency, formatDate, formatMonthYear, formatShortDate, roomLabel } from './format';
+
+describe('roomLabel', () => {
+  it('uses the room name when there is one', () => {
+    expect(roomLabel({ id: 10, name: 'Flat 302' })).toBe('Flat 302');
+  });
+
+  it('falls back to the room id for unnamed rooms', () => {
+    expect(roomLabel({ id: 10, name: null })).toBe('Room #10');
+    expect(roomLabel({ id: 10, name: undefined })).toBe('Room #10');
+  });
+});
 
 describe('formatCurrency', () => {
   it('formats with rupee symbol and two decimals', () => {

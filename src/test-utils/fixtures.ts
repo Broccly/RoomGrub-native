@@ -21,6 +21,7 @@ export const mockUser: StoredUser = {
 
 const mockRoomBase: RoomBase = {
   id: 10,
+  name: null,
   members: 2,
   admin: 'alice@example.com',
 };

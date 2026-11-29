@@ -17,6 +17,7 @@ export const queryClient = new QueryClient({
 });
 
 export const queryKeys = {
+  me: ['me'] as const,
   rooms: ['rooms'] as const,
   room: (roomId: number) => ['room', roomId] as const,
   roomSummary: (roomId: number) => ['room', roomId, 'summary'] as const,

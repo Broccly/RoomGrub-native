@@ -6,6 +6,9 @@ import {
   FrequentItems,
   InviteAcceptResponse,
   InviteResponse,
+  Me,
+  AvatarMimeType,
+  AvatarUpload,
   MemberDetail,
   PaginatedExpenses,
   Role,
@@ -21,7 +24,13 @@ type Query = Record<string, string | number | boolean | undefined>;
 export const api = {
   listRooms: () => request<RoomListItem[]>('/rooms', 'GET'),
 
-  createRoom: () => request<RoomBase>('/rooms', 'POST'),
+  // Without a name the request has no body, as before rooms had names.
+  createRoom: (name?: string) =>
+    request<RoomBase>('/rooms', 'POST', name ? { payload: { name } } : undefined),
+
+  // Admin only.
+  renameRoom: (roomId: number, name: string) =>
+    request<RoomBase>(`/rooms/${roomId}`, 'PATCH', { payload: { name } }),
 
   getRoomSummary: (roomId: number) => request<RoomSummary>(`/rooms/${roomId}`, 'GET'),
 
@@ -126,6 +135,22 @@ export const api = {
     request<InviteAcceptResponse>(`/invites/${token}/accept`, 'POST'),
 
   rejectInvite: (token: string) => request<void>(`/invites/${token}/reject`, 'POST'),
+
+  getMe: () => request<Me>('/users/me', 'GET'),
+
+  updateMe: (name: string) => request<Me>('/users/me', 'PATCH', { payload: { name } }),
+
+  // Step 1 of an avatar upload: `size` must be the exact byte count that will be PUT.
+  createAvatarUpload: (mimeType: AvatarMimeType, size: number) =>
+    request<AvatarUpload>('/users/me/avatar/upload-url', 'POST', {
+      payload: { mime_type: mimeType, size },
+    }),
+
+  // Step 3, after the PUT: makes the upload the user's avatar.
+  confirmAvatar: (uploadKey: string) =>
+    request<Me>('/users/me/avatar/confirm', 'POST', { payload: { upload_key: uploadKey } }),
+
+  removeAvatar: () => request<Me>('/users/me/avatar', 'DELETE'),
 
   registerPushToken: (token: string, platform = 'android') =>
     request<void>('/notifications/fcm-token', 'POST', { payload: { fcm_token: token, platform } }),

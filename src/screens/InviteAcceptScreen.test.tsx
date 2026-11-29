@@ -14,6 +14,7 @@ const mockedApi = api as jest.Mocked<typeof api>;
 const invite = {
   token: 'tok123',
   room_id: 10,
+  room_name: null,
   invited_by_email: 'alice@example.com',
   days_left: 3,
 };
@@ -51,6 +52,28 @@ describe('InviteAcceptScreen', () => {
 
     await waitFor(() => expect(mockedApi.acceptInvite).toHaveBeenCalledWith('tok123'));
     expect(navigation.replace).toHaveBeenCalledWith('RoomHome', { room_id: 10 });
+  });
+
+  it('names the room when the invite has a room name', async () => {
+    mockedUseAuth.mockReturnValue({ isAuthenticated: true, loading: false });
+    mockedApi.validateInvite.mockResolvedValue({ ...invite, room_name: 'Flat 302' });
+
+    renderScreen();
+
+    await waitFor(() =>
+      expect(screen.getByText('alice@example.com invited you to join Flat 302.')).toBeTruthy(),
+    );
+  });
+
+  it('falls back to the room id when the invite has no room name', async () => {
+    mockedUseAuth.mockReturnValue({ isAuthenticated: true, loading: false });
+    mockedApi.validateInvite.mockResolvedValue(invite);
+
+    renderScreen();
+
+    await waitFor(() =>
+      expect(screen.getByText('alice@example.com invited you to join Room #10.')).toBeTruthy(),
+    );
   });
 
   it('declines the invite and returns to RoomsList', async () => {

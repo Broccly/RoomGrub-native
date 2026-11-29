@@ -13,6 +13,50 @@ describe('api', () => {
     expect(mockedRequest).toHaveBeenCalledWith('/rooms', 'GET');
   });
 
+  it('createRoom without a name sends no body', () => {
+    api.createRoom();
+    expect(mockedRequest).toHaveBeenCalledWith('/rooms', 'POST', undefined);
+  });
+
+  it('createRoom with a name posts it', () => {
+    api.createRoom('Flat 302');
+    expect(mockedRequest).toHaveBeenCalledWith('/rooms', 'POST', { payload: { name: 'Flat 302' } });
+  });
+
+  it('renameRoom patches /rooms/:id with the name', () => {
+    api.renameRoom(10, 'Flat 302');
+    expect(mockedRequest).toHaveBeenCalledWith('/rooms/10', 'PATCH', { payload: { name: 'Flat 302' } });
+  });
+
+  it('getMe calls GET /users/me', () => {
+    api.getMe();
+    expect(mockedRequest).toHaveBeenCalledWith('/users/me', 'GET');
+  });
+
+  it('updateMe patches /users/me with the name', () => {
+    api.updateMe('Alice B');
+    expect(mockedRequest).toHaveBeenCalledWith('/users/me', 'PATCH', { payload: { name: 'Alice B' } });
+  });
+
+  it('createAvatarUpload posts the mime type and exact size', () => {
+    api.createAvatarUpload('image/jpeg', 12345);
+    expect(mockedRequest).toHaveBeenCalledWith('/users/me/avatar/upload-url', 'POST', {
+      payload: { mime_type: 'image/jpeg', size: 12345 },
+    });
+  });
+
+  it('confirmAvatar posts the upload key', () => {
+    api.confirmAvatar('tmp/avatars/1/abc.jpg');
+    expect(mockedRequest).toHaveBeenCalledWith('/users/me/avatar/confirm', 'POST', {
+      payload: { upload_key: 'tmp/avatars/1/abc.jpg' },
+    });
+  });
+
+  it('removeAvatar issues DELETE /users/me/avatar', () => {
+    api.removeAvatar();
+    expect(mockedRequest).toHaveBeenCalledWith('/users/me/avatar', 'DELETE');
+  });
+
   it('createExpense posts material/money/participants payload', () => {
     api.createExpense(10, { material: 'Milk', money: 50, participant_user_ids: [1, 2] });
     expect(mockedRequest).toHaveBeenCalledWith('/rooms/10/expenses', 'POST', {

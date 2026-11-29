@@ -12,6 +12,8 @@ export const testSafeAreaMetrics = {
 
 type Options = {
   roomId?: number | null;
+  // Pass one to seed or inspect the cache from the test.
+  queryClient?: QueryClient;
 };
 
 export function createTestQueryClient() {
@@ -23,8 +25,10 @@ export function createTestQueryClient() {
   });
 }
 
-export function renderWithProviders(ui: React.ReactElement, { roomId = 10 }: Options = {}) {
-  const queryClient = createTestQueryClient();
+export function renderWithProviders(
+  ui: React.ReactElement,
+  { roomId = 10, queryClient = createTestQueryClient() }: Options = {},
+) {
   return render(
     <SafeAreaProvider initialMetrics={testSafeAreaMetrics}>
       <QueryClientProvider client={queryClient}>

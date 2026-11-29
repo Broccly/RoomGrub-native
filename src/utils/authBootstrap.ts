@@ -7,6 +7,9 @@ export type AuthBootstrapResult = {
 
 let bootstrapPromise: Promise<AuthBootstrapResult> | null = null;
 
+type UserListener = (user: StoredUser | null) => void;
+const userListeners = new Set<UserListener>();
+
 // Reads the stored session exactly once per app session and caches the
 // result so AppNavigator's cold-start check and useAuth's own effect don't
 // each hit storage separately (that duplicate read was the second spinner).
@@ -29,8 +32,18 @@ export function getAuthBootstrap(): Promise<AuthBootstrapResult> {
   return bootstrapPromise;
 }
 
+// The one place the signed-in user changes (login, sign-out, profile edits), so it
+// tells every mounted useAuth() too.
 export function setAuthBootstrap(result: AuthBootstrapResult) {
   bootstrapPromise = Promise.resolve(result);
+  userListeners.forEach((listener) => listener(result.user));
+}
+
+export function subscribeToUser(listener: UserListener): () => void {
+  userListeners.add(listener);
+  return () => {
+    userListeners.delete(listener);
+  };
 }
 
 // Test-only: force the next getAuthBootstrap() call to re-read storage.

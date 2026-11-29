@@ -1,5 +1,5 @@
 import React from 'react';
-import { Text } from 'react-native';
+import { Alert, Text } from 'react-native';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { Image } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
@@ -26,6 +26,9 @@ function renderApp() {
       <NavigationContainer>
         <Stack.Navigator initialRouteName="RoomsList">
           <Stack.Screen name="RoomsList" component={RoomsListScreen} />
+          <Stack.Screen name="Settings">
+            {({ route }: any) => <Text>Settings, room {String(route.params?.room_id)}</Text>}
+          </Stack.Screen>
           <Stack.Screen name="RoomHome">
             {({ route }: any) => <Text>Opened room {route.params.room_id}</Text>}
           </Stack.Screen>
@@ -40,22 +43,60 @@ describe('room creation flow', () => {
     jest.clearAllMocks();
     mockedUseAuth.mockReturnValue({
       user: { id: 1, email: 'alice@example.com', name: 'Alice', profile: null },
-      logout: jest.fn(),
     });
     mockedApi.listRooms.mockResolvedValue([mockRoom]);
-    mockedApi.createRoom.mockResolvedValue({ id: 20, members: 1, admin: 'alice@example.com' });
+    mockedApi.createRoom.mockResolvedValue({ id: 20, name: null, members: 1, admin: 'alice@example.com' });
   });
 
-  it('creates a room straight from the New Room button and opens it', async () => {
+  it('creates a named room from the New Room sheet and opens it', async () => {
     renderApp();
-
     await waitFor(() => expect(screen.getByText('Room #10')).toBeTruthy());
 
     fireEvent.press(screen.getByText('New Room'));
-    fireEvent.press(screen.getByText('New Room'));
+    fireEvent.changeText(screen.getByLabelText('Room name'), '  Flat 302  ');
+    fireEvent.press(screen.getByText('Create'));
+    fireEvent.press(screen.getByText('Create'));
 
     await waitFor(() => expect(screen.getByText('Opened room 20')).toBeTruthy());
     expect(mockedApi.createRoom).toHaveBeenCalledTimes(1);
+    expect(mockedApi.createRoom).toHaveBeenCalledWith('Flat 302');
+  });
+
+  it('creates the room without a name when the field is left blank', async () => {
+    renderApp();
+    await waitFor(() => expect(screen.getByText('Room #10')).toBeTruthy());
+
+    fireEvent.press(screen.getByText('New Room'));
+    fireEvent.changeText(screen.getByLabelText('Room name'), '   ');
+    fireEvent.press(screen.getByText('Create'));
+
+    await waitFor(() => expect(screen.getByText('Opened room 20')).toBeTruthy());
+    expect(mockedApi.createRoom).toHaveBeenCalledWith(undefined);
+  });
+
+  it('does not create a room when the sheet is cancelled', async () => {
+    renderApp();
+    await waitFor(() => expect(screen.getByText('Room #10')).toBeTruthy());
+
+    fireEvent.press(screen.getByText('New Room'));
+    fireEvent.press(screen.getByText('Cancel'));
+
+    await waitFor(() => expect(screen.queryByText('Create a room')).toBeNull());
+    expect(mockedApi.createRoom).not.toHaveBeenCalled();
+  });
+
+  it('keeps the sheet open and alerts when creating fails', async () => {
+    const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    mockedApi.createRoom.mockRejectedValue(new Error('Server down'));
+    renderApp();
+    await waitFor(() => expect(screen.getByText('Room #10')).toBeTruthy());
+
+    fireEvent.press(screen.getByText('New Room'));
+    fireEvent.press(screen.getByText('Create'));
+
+    await waitFor(() => expect(alertSpy).toHaveBeenCalledWith('Error', 'Server down', undefined));
+    expect(screen.getByText('Create a room')).toBeTruthy();
+    alertSpy.mockRestore();
   });
 
   it('draws each room\'s avatars from member_preview, without fetching members', async () => {
@@ -84,5 +125,16 @@ describe('room creation flow', () => {
     // 6 members, 4 avatars shown.
     expect(screen.getByText('+2')).toBeTruthy();
     expect(mockedApi.listMembers).not.toHaveBeenCalled();
+  });
+
+  it('opens Settings without a room from the avatar', async () => {
+    renderApp();
+    await waitFor(() => expect(screen.getByText('Room #10')).toBeTruthy());
+
+    fireEvent.press(screen.getByLabelText('Your profile'));
+
+    await waitFor(() => expect(screen.getByText('Settings, room undefined')).toBeTruthy());
+    // Signing out now lives in Settings.
+    expect(screen.queryByLabelText('Sign out')).toBeNull();
   });
 });

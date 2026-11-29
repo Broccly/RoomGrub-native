@@ -112,9 +112,9 @@ describe('manual sign-out', () => {
     act(() => {
       (navigationRef as any).navigate('Settings', { room_id: 10 });
     });
-    await waitFor(() => expect(screen.getByText('Sign Out')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('Sign out')).toBeTruthy());
 
-    fireEvent.press(screen.getByText('Sign Out'));
+    fireEvent.press(screen.getByText('Sign out'));
 
     await waitFor(() => expect(screen.getByText('Continue with Google')).toBeTruthy());
     // Let any stray refetches and their 401 handling settle.
@@ -126,11 +126,13 @@ describe('manual sign-out', () => {
     expect(loginMounts).toBe(1);
   });
 
-  it('from the Rooms list icon lands on Login exactly once', async () => {
+  it('from the Rooms list avatar, via Settings, lands on Login exactly once', async () => {
     renderApp();
     await waitFor(() => expect(screen.getByText('Room #10')).toBeTruthy());
 
-    fireEvent.press(screen.getByLabelText('Sign out'));
+    fireEvent.press(screen.getByLabelText('Your profile'));
+    await waitFor(() => expect(screen.getByText('Sign out')).toBeTruthy());
+    fireEvent.press(screen.getByText('Sign out'));
 
     await waitFor(() => expect(screen.getByText('Continue with Google')).toBeTruthy());
     await act(async () => {

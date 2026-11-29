@@ -8,7 +8,7 @@ import { getAuthBootstrap } from '../utils/authBootstrap';
 import { getLastRoomId, setLastRoomId } from '../utils/lastRoom';
 import { useAuth } from '../hooks/useAuth';
 import { api } from '../services/api';
-import { queryClient } from '../services/queryClient';
+import { queryClient, queryKeys } from '../services/queryClient';
 import { mockMembers, mockRoom, mockUser } from '../test-utils/fixtures';
 import { testSafeAreaMetrics } from '../test-utils/renderWithProviders';
 
@@ -61,6 +61,37 @@ describe('AppNavigator launch', () => {
     renderApp();
 
     await waitFor(() => expect(screen.getByText(`Inside room ${mockRoom.id}`)).toBeTruthy());
+  });
+
+  it('shows room names on the rooms list, falling back to the id', async () => {
+    mockedApi.listRooms.mockResolvedValue([{ ...mockRoom, id: 20, name: 'Flat 302' }, mockRoom]);
+
+    renderApp();
+
+    await waitFor(() => expect(screen.getByText('Flat 302')).toBeTruthy());
+    expect(screen.getByText(`Room #${mockRoom.id}`)).toBeTruthy();
+  });
+
+  it("shows the open room's name in the header chip from the cached rooms list", async () => {
+    setLastRoomId(mockRoom.id);
+    // As if persisted from an earlier session. RoomsList, mounted under the room, refetches
+    // the list; that fetch never settles here, so the name can only come from the cache.
+    queryClient.setQueryData(queryKeys.rooms, [{ ...mockRoom, name: 'Flat 302' }]);
+    mockedApi.listRooms.mockReturnValue(new Promise(() => {}));
+
+    renderApp();
+
+    await waitFor(() => expect(screen.getByText('Flat 302')).toBeTruthy());
+    expect(screen.queryByText(`Room #${mockRoom.id}`)).toBeNull();
+  });
+
+  it('falls back to the room id in the header chip while no rooms list is cached', async () => {
+    setLastRoomId(mockRoom.id);
+    mockedApi.listRooms.mockReturnValue(new Promise(() => {}));
+
+    renderApp();
+
+    await waitFor(() => expect(screen.getByText(`Room #${mockRoom.id}`)).toBeTruthy());
   });
 
   it('leaves a cold-start deep link to linking instead of reopening the room', async () => {
