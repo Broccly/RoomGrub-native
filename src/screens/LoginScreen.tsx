@@ -5,43 +5,30 @@ import {
   Image,
   StyleSheet,
   Alert,
-  Platform,
   TouchableOpacity,
   useWindowDimensions,
 } from 'react-native';
-import * as WebBrowser from 'expo-web-browser';
-import { useIdTokenAuthRequest } from 'expo-auth-session/providers/google';
 import Svg, { Path } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../hooks/useAuth';
+import { useGoogleSignIn } from '../hooks/useGoogleSignIn';
 import { queryClient } from '../services/queryClient';
 import ActionButton from '../components/ActionButton';
 import RoomNameSheet from '../components/RoomNameSheet';
 import { ApiError } from '../services/httpClient';
-
-WebBrowser.maybeCompleteAuthSession();
-
-let NativeGoogleSignin: typeof import('@react-native-google-signin/google-signin') | null = null;
-if (Platform.OS !== 'web') {
-  NativeGoogleSignin = require('@react-native-google-signin/google-signin');
-  NativeGoogleSignin!.GoogleSignin.configure({
-    webClientId: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID,
-  });
-}
 
 export default function LoginScreen({ navigation }: any) {
   const { login, loginAsGuest, isAuthenticated } = useAuth();
   const insets = useSafeAreaInsets();
   const { width: windowWidth } = useWindowDimensions();
   const taglineFontSize = Math.min(Math.max(windowWidth * 0.036, 11), 16);
-  // Web only: the popup resolves via `response`, outside the button's own promise.
-  const [webSigningIn, setWebSigningIn] = useState(false);
   const [guestSheetOpen, setGuestSheetOpen] = useState(false);
   const [guestSigningIn, setGuestSigningIn] = useState(false);
 
-  const [, response, promptAsync] = useIdTokenAuthRequest({
-    clientId: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID,
-  });
+  const { signIn: signInWithGoogle, webSigningIn } = useGoogleSignIn(async (idToken) => {
+    await login('google', idToken);
+    navigation.replace('AuthCallback');
+  }, 'Login failed');
 
   // Drop the previous session's cached data. Runs after the signed-in screens
   // unmount, so no mounted query can refetch against the emptied cache.
@@ -54,59 +41,6 @@ export default function LoginScreen({ navigation }: any) {
       navigation.replace('AuthCallback');
     }
   }, [isAuthenticated, navigation]);
-
-  useEffect(() => {
-    if (Platform.OS !== 'web' || !response) return;
-
-    if (response.type === 'success') {
-      const idToken = response.params.id_token;
-      if (!idToken) {
-        Alert.alert('Login failed', 'Google did not return an ID token.');
-        return;
-      }
-      setWebSigningIn(true);
-      login('google', idToken)
-        .then(() => navigation.replace('AuthCallback'))
-        .catch((error) => {
-          setWebSigningIn(false);
-          Alert.alert('Login failed', error instanceof Error ? error.message : 'Please try again.');
-        });
-    } else if (response.type === 'error') {
-      Alert.alert('Login failed', 'Please try again.');
-    }
-  }, [response, login, navigation]);
-
-  const signInWithGoogle = async () => {
-    if (Platform.OS === 'web') {
-      await promptAsync();
-      return;
-    }
-
-    try {
-      const { GoogleSignin, isSuccessResponse } = NativeGoogleSignin!;
-      await GoogleSignin.hasPlayServices();
-      const result = await GoogleSignin.signIn();
-
-      if (!isSuccessResponse(result)) {
-        return;
-      }
-
-      const idToken = result.data.idToken;
-      if (!idToken) {
-        Alert.alert('Login failed', 'Google did not return an ID token.');
-        return;
-      }
-
-      await login('google', idToken);
-      navigation.replace('AuthCallback');
-    } catch (error) {
-      const { isErrorWithCode, statusCodes } = NativeGoogleSignin!;
-      if (isErrorWithCode(error) && error.code === statusCodes.SIGN_IN_CANCELLED) {
-        return;
-      }
-      Alert.alert('Login failed', error instanceof Error ? error.message : 'Please try again.');
-    }
-  };
 
   const signInAsGuest = async (name: string) => {
     setGuestSigningIn(true);
