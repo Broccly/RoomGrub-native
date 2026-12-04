@@ -8,7 +8,7 @@ import { getAuthBootstrap, setAuthBootstrap, subscribeToUser } from '../utils/au
 import { resetToLogin } from '../navigation/navigationRef';
 import { syncPushToken, unregisterPushToken } from '../services/pushNotifications';
 
-// Google and guest sign-in return the same body, so they start a session the same way.
+// Google sign-in, guest sign-up and guest linking return the same body, so they start a session the same way.
 async function startSession(result: LoginResponse) {
   await setSession(result);
   await tokenStorage.setUser(result.user);
@@ -60,6 +60,15 @@ export function useAuth() {
     return signedIn;
   }, []);
 
+  // A guest signs in with a real account and keeps its data. Replaces the guest's
+  // tokens with the returned pair: the backend has ended the guest's sessions.
+  // Throws the ApiError as-is (e.g. 409 when both accounts share a room).
+  const linkGuest = useCallback(async (provider: 'google' | 'facebook', providerToken: string) => {
+    const signedIn = await startSession(await authApi.link(provider, providerToken));
+    setUser(signedIn);
+    return signedIn;
+  }, []);
+
   // Saves profile changes and shows them on every screen at once.
   const updateUser = useCallback(async (changes: Partial<Pick<StoredUser, 'name' | 'profile'>>) => {
     const { user: current } = await getAuthBootstrap();
@@ -96,6 +105,7 @@ export function useAuth() {
     isAuthenticated: Boolean(user),
     login,
     loginAsGuest,
+    linkGuest,
     logout,
     updateUser,
   };

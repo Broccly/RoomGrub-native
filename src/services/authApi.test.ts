@@ -25,6 +25,15 @@ describe('authApi.guestSignup', () => {
   });
 });
 
+describe('authApi.link', () => {
+  it('posts provider and token with the guest\'s auth header', () => {
+    authApi.link('google', 'id-token-123');
+    expect(mockedRequest).toHaveBeenCalledWith('/auth/link', 'POST', {
+      payload: { provider: 'google', token: 'id-token-123' },
+    });
+  });
+});
+
 describe('authApi.logout', () => {
   it('posts the refresh token without auth header', () => {
     authApi.logout('refresh-abc');

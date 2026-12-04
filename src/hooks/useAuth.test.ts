@@ -122,6 +122,51 @@ describe('useAuth', () => {
     expect(result.current.isAuthenticated).toBe(false);
   });
 
+  it('linkGuest swaps the guest session for the linked account\'s', async () => {
+    const guest = { id: 43, email: null, name: 'Ravi', profile: null, type: 'guest' as const };
+    const linked = { id: 7, email: 'ravi@example.com', name: 'Ravi K', profile: null, type: 'registered' as const };
+    mockedTokenStorage.getRefreshToken.mockResolvedValue('refresh-guest');
+    mockedTokenStorage.getUser.mockResolvedValue(guest);
+    mockedAuthApi.link.mockResolvedValue({
+      access_token: 'jwt-linked',
+      token_type: 'bearer',
+      expires_in: 900,
+      refresh_token: 'refresh-linked',
+      user: linked,
+      outcome: 'merged',
+    });
+
+    const { result } = renderHook(() => useAuth());
+    await waitFor(() => expect(result.current.user).toEqual(guest));
+
+    await act(async () => {
+      await result.current.linkGuest('google', 'id-token');
+    });
+
+    expect(mockedAuthApi.link).toHaveBeenCalledWith('google', 'id-token');
+    expect(mockedAuthApi.login).not.toHaveBeenCalled();
+    expect(mockedTokenStorage.setRefreshToken).toHaveBeenCalledWith('refresh-linked');
+    expect(mockedTokenStorage.setUser).toHaveBeenCalledWith(linked);
+    expect(result.current.user).toEqual(linked);
+  });
+
+  it('linkGuest rethrows a conflict and keeps the guest signed in', async () => {
+    const guest = { id: 43, email: null, name: 'Ravi', profile: null, type: 'guest' as const };
+    mockedTokenStorage.getRefreshToken.mockResolvedValue('refresh-guest');
+    mockedTokenStorage.getUser.mockResolvedValue(guest);
+    mockedAuthApi.link.mockRejectedValue(new httpClient.ApiError(409, 'Both accounts are in room Flat 4B'));
+
+    const { result } = renderHook(() => useAuth());
+    await waitFor(() => expect(result.current.user).toEqual(guest));
+
+    await act(async () => {
+      await expect(result.current.linkGuest('google', 'id-token')).rejects.toMatchObject({ status: 409 });
+    });
+
+    expect(mockedTokenStorage.setRefreshToken).not.toHaveBeenCalled();
+    expect(result.current.user).toEqual(guest);
+  });
+
   it('logout clears storage and state', async () => {
     mockedTokenStorage.getRefreshToken.mockResolvedValue('refresh-abc');
     mockedTokenStorage.getUser.mockResolvedValue(mockUser);
