@@ -5,7 +5,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from '../theme/colors';
 
 const SUPPORT_EMAIL = 's.sankar@broccly.in';
-const SUPPORT_PHONE = '+91 8238187630';
 
 export default function ContactSupportScreen() {
   const insets = useSafeAreaInsets();
@@ -30,22 +29,6 @@ export default function ContactSupportScreen() {
           <View style={styles.rowInfo}>
             <Text style={styles.rowLabel}>Email</Text>
             <Text style={styles.rowValue}>{SUPPORT_EMAIL}</Text>
-          </View>
-          <Ionicons name="chevron-forward" size={18} color="#999" />
-        </TouchableOpacity>
-
-        <View style={styles.divider} />
-
-        <TouchableOpacity
-          style={styles.row}
-          onPress={() => Linking.openURL(`tel:${SUPPORT_PHONE.replace(/\s/g, '')}`)}
-        >
-          <View style={styles.iconWrap}>
-            <Ionicons name="call-outline" size={20} color={colors.brand} />
-          </View>
-          <View style={styles.rowInfo}>
-            <Text style={styles.rowLabel}>Phone</Text>
-            <Text style={styles.rowValue}>{SUPPORT_PHONE}</Text>
           </View>
           <Ionicons name="chevron-forward" size={18} color="#999" />
         </TouchableOpacity>
@@ -100,5 +83,4 @@ const styles = StyleSheet.create({
   rowInfo: { flex: 1 },
   rowLabel: { fontSize: 13, color: '#888' },
   rowValue: { fontSize: 16, fontWeight: '600', color: '#333', marginTop: 2 },
-  divider: { height: 1, backgroundColor: '#f0f0f0', marginLeft: 70 },
 });
