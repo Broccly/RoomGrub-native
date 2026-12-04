@@ -3,7 +3,6 @@ import {
   View,
   Text,
   StyleSheet,
-  TouchableOpacity,
   Share,
   Alert,
 } from 'react-native';
@@ -21,26 +20,23 @@ export default function InviteMemberScreen() {
   const { roomId } = useRoomContext();
   const insets = useSafeAreaInsets();
 
-  const generateLinkMutation = useMutation({
+  const inviteMutation = useMutation({
     mutationFn: () => api.createInvite(roomId!),
     onError: (error) => {
       Alert.alert('Error', error instanceof Error ? error.message : 'Failed to create invite');
     },
   });
 
-  const handleGenerateLink = () => {
+  // Invites are single-use, so every tap makes a fresh link and opens the share sheet with it.
+  const handleInvite = async () => {
     if (!roomId) return;
-    generateLinkMutation.mutate();
-  };
-
-  const inviteLink = generateLinkMutation.data
-    ? `${INVITE_WEB_BASE}/invite/${generateLinkMutation.data.token}`
-    : null;
-  const daysLeft = generateLinkMutation.data?.days_left ?? null;
-  const loading = generateLinkMutation.isPending;
-
-  const handleShare = async () => {
-    if (!inviteLink) return;
+    let invite;
+    try {
+      invite = await inviteMutation.mutateAsync();
+    } catch {
+      return; // onError has alerted
+    }
+    const inviteLink = `${INVITE_WEB_BASE}/invite/${invite.token}`;
     try {
       await Share.share({
         message: `Join my room on RoomGrub: ${inviteLink}`,
@@ -59,38 +55,13 @@ export default function InviteMemberScreen() {
         </View>
         <Text style={styles.title}>Invite a Friend</Text>
         <Text style={styles.subtitle}>
-          Generate a link and share it with whoever you want to add to this room.
+          Share an invite link with whoever you want to add to this room. Each link works for one person.
         </Text>
 
-        {!inviteLink ? (
-          <ActionButton style={styles.button} onPress={handleGenerateLink} loading={loading}>
-            <Text style={styles.buttonText}>Generate Invite Link</Text>
-          </ActionButton>
-        ) : (
-          <>
-            <View style={styles.linkBox}>
-              <Text style={styles.linkText} numberOfLines={1}>
-                {inviteLink}
-              </Text>
-            </View>
-            {daysLeft !== null && (
-              <Text style={styles.hint}>Expires in {daysLeft} day{daysLeft !== 1 ? 's' : ''}</Text>
-            )}
-            <TouchableOpacity style={styles.button} onPress={handleShare}>
-              <Ionicons name="share-social-outline" size={18} color="#fff" />
-              <Text style={styles.buttonText}>Share Link</Text>
-            </TouchableOpacity>
-            <ActionButton
-              style={styles.secondaryButton}
-              onPress={handleGenerateLink}
-              loading={loading}
-              indicatorColor={colors.brand}
-              shimmer={false}
-            >
-              <Text style={styles.secondaryButtonText}>Generate New Link</Text>
-            </ActionButton>
-          </>
-        )}
+        <ActionButton style={styles.button} onPress={handleInvite}>
+          <Ionicons name="share-social-outline" size={18} color="#fff" />
+          <Text style={styles.buttonText}>Invite Friend</Text>
+        </ActionButton>
       </View>
     </View>
   );
@@ -149,31 +120,5 @@ const styles = StyleSheet.create({
     color: '#fff',
     fontSize: 16,
     fontWeight: '700',
-  },
-  secondaryButton: {
-    marginTop: 12,
-    paddingVertical: 10,
-  },
-  secondaryButtonText: {
-    color: colors.brand,
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  linkBox: {
-    width: '100%',
-    backgroundColor: '#f3f4f6',
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    marginBottom: 8,
-  },
-  linkText: {
-    fontSize: 13,
-    color: '#333',
-  },
-  hint: {
-    fontSize: 12,
-    color: '#888',
-    marginBottom: 16,
   },
 });
