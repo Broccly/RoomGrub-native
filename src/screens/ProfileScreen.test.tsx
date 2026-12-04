@@ -60,7 +60,7 @@ describe('ProfileScreen', () => {
 
     expect(screen.queryByText('Email')).toBeNull();
     expect(screen.getByText('Guest')).toBeTruthy();
-    expect(screen.getByText(/Signing out or uninstalling the app loses this account/)).toBeTruthy();
+    expect(screen.getByText(/Sign in with Google in Settings to keep it/)).toBeTruthy();
   });
 
   it('saves a trimmed name, updates the signed-in user and goes back', async () => {

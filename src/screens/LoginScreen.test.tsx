@@ -99,6 +99,21 @@ describe('LoginScreen', () => {
     expect(login).not.toHaveBeenCalled();
   });
 
+  it('shows the backend\'s message and stays on Login when Google login fails', async () => {
+    const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    const login = jest.fn().mockRejectedValue(new Error('Invalid Google token'));
+    mockedUseAuth.mockReturnValue({ login, isAuthenticated: false });
+    mockedIsSuccessResponse.mockReturnValue(true);
+    (mockedGoogleSignin.signIn as jest.Mock).mockResolvedValue({ data: { idToken: 'id-token-123' } });
+
+    const navigation = renderLogin();
+    fireEvent.press(screen.getByText('Continue with Google'));
+
+    await waitFor(() => expect(alertSpy).toHaveBeenCalledWith('Login failed', 'Invalid Google token'));
+    expect(navigation.replace).not.toHaveBeenCalled();
+    alertSpy.mockRestore();
+  });
+
   describe('guest sign-in', () => {
     function openGuestSheet() {
       fireEvent.press(screen.getByText('Continue as guest'));
