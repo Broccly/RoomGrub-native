@@ -154,7 +154,7 @@ export default function ProfileScreen({ navigation }: any) {
             <Text style={[styles.label, styles.labelSpaced]}>Account</Text>
             <Text style={styles.readOnly}>Guest</Text>
             <Text style={styles.hint}>
-              Only this device can open it. Signing out or uninstalling the app loses this account.
+              Only this device can open it. Sign in with Google in Settings to keep it if you uninstall the app or change phones.
             </Text>
           </>
         ) : null}

@@ -11,6 +11,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../hooks/useAuth';
+import { useGoogleSignIn } from '../hooks/useGoogleSignIn';
 import RoomNameSheet from '../components/RoomNameSheet';
 import Avatar from '../components/Avatar';
 import useUserRole from '../hooks/useUserRole';
@@ -22,7 +23,7 @@ import { showAlert } from '../utils/alert';
 import { RoomListItem } from '../types/api';
 
 export default function SettingsScreen({ navigation, route }: any) {
-  const { user, logout } = useAuth();
+  const { user, logout, linkGuest } = useAuth();
   const { role } = useUserRole();
   const { setRoomId } = useRoomContext();
   const queryClient = useQueryClient();
@@ -33,11 +34,14 @@ export default function SettingsScreen({ navigation, route }: any) {
   const room_id = Number(route.params?.room_id);
   const [renameSheetOpen, setRenameSheetOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  const [linking, setLinking] = useState(false);
 
+  // Guests never sign out: their session is their only credential. They can only
+  // sign in with Google, which keeps their rooms and expenses (POST /auth/link).
   const isGuest = user?.type === 'guest';
 
   // logout() navigates to Login itself; the flag just shows a spinner and blocks a second tap.
-  const signOut = async () => {
+  const handleSignOut = async () => {
     setSigningOut(true);
     try {
       await logout();
@@ -46,20 +50,21 @@ export default function SettingsScreen({ navigation, route }: any) {
     }
   };
 
-  // A guest's session is their only credential: once signed out, the account can't be reached again.
-  const handleSignOut = () => {
-    if (!isGuest) {
-      signOut();
-      return;
+  const { signIn: signInWithGoogle, webSigningIn } = useGoogleSignIn(async (idToken) => {
+    const linked = await linkGuest('google', idToken);
+    // A merge gives the user a new id and may add rooms: refetch everything shown.
+    queryClient.invalidateQueries();
+    showAlert('Signed in', `Your rooms and expenses are now on ${linked.email}.`);
+  }, "Couldn't sign in");
+
+  // Native sign-in resolves here; the web popup reports through webSigningIn.
+  const handleSignIn = async () => {
+    setLinking(true);
+    try {
+      await signInWithGoogle();
+    } finally {
+      setLinking(false);
     }
-    showAlert(
-      'Sign out of guest account?',
-      "Guest accounts can't sign back in. You'll lose access to your rooms and expenses on this account for good.",
-      [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Sign out', style: 'destructive', onPress: signOut },
-      ],
-    );
   };
 
   // Same cache-only read as the header chip: no request of its own.
@@ -190,7 +195,18 @@ export default function SettingsScreen({ navigation, route }: any) {
         label="Privacy"
         onPress={() => navigation.navigate('PrivacyPolicy')}
       />
-      <SettingRow icon="log-out-outline" label="Sign out" danger busy={signingOut} onPress={handleSignOut} />
+      {isGuest ? (
+        <SettingRow
+          icon="log-in-outline"
+          label="Sign in with Google"
+          hint="Keep your rooms and expenses"
+          color={colors.success}
+          busy={linking || webSigningIn}
+          onPress={handleSignIn}
+        />
+      ) : (
+        <SettingRow icon="log-out-outline" label="Sign out" danger busy={signingOut} onPress={handleSignOut} />
+      )}
 
       {inRoom && role ? <View style={styles.separator} /> : null}
 
@@ -236,6 +252,7 @@ function SettingRow({
   label,
   hint,
   danger = false,
+  color,
   busy = false,
   onPress,
 }: {
@@ -243,10 +260,12 @@ function SettingRow({
   label: string;
   hint?: string;
   danger?: boolean;
+  // Icon and label color; defaults to danger red or brand purple.
+  color?: string;
   busy?: boolean;
   onPress: () => void;
 }) {
-  const tint = danger ? colors.danger : colors.brand;
+  const tint = color ?? (danger ? colors.danger : colors.brand);
   return (
     <TouchableOpacity
       style={styles.row}
@@ -258,7 +277,7 @@ function SettingRow({
     >
       <Ionicons name={icon} size={22} color={tint} />
       <View style={styles.rowInfo}>
-        <Text style={[styles.rowLabel, danger && { color: colors.danger }]}>{label}</Text>
+        <Text style={[styles.rowLabel, (danger || color) && { color: tint }]}>{label}</Text>
         {hint ? (
           <Text style={styles.rowHint} numberOfLines={1}>
             {hint}

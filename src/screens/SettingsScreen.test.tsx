@@ -9,6 +9,8 @@ import { queryKeys } from '../services/queryClient';
 import { mockRoom, mockUser } from '../test-utils/fixtures';
 import { RoomListItem } from '../types/api';
 import { Alert } from 'react-native';
+import { GoogleSignin, isSuccessResponse } from '@react-native-google-signin/google-signin';
+import { ApiError } from '../services/httpClient';
 
 jest.mock('../hooks/useAuth');
 jest.mock('../hooks/useUserRole');
@@ -17,6 +19,8 @@ jest.mock('../services/api');
 const mockedUseAuth = useAuth as jest.Mock;
 const mockedUseUserRole = useUserRole as jest.Mock;
 const mockedApi = api as jest.Mocked<typeof api>;
+const mockedGoogleSignin = GoogleSignin as jest.Mocked<typeof GoogleSignin>;
+const mockedIsSuccessResponse = isSuccessResponse as unknown as jest.Mock;
 
 const route = { params: { room_id: 10 } };
 
@@ -55,44 +59,74 @@ describe('SettingsScreen', () => {
     expect(navigation.reset).not.toHaveBeenCalled();
   });
 
-  it('asks a guest to confirm before signing out, since they cannot sign back in', async () => {
-    mockedUseUserRole.mockReturnValue({ role: 'Member' });
-    const logout = jest.fn().mockResolvedValue(undefined);
-    mockedUseAuth.mockReturnValue({
-      user: { id: 43, email: null, name: 'Ravi', profile: null, type: 'guest' },
-      logout,
+  describe('guest account', () => {
+    const guest = { id: 43, email: null, name: 'Ravi', profile: null, type: 'guest' };
+    const linked = { id: 7, email: 'ravi@example.com', name: 'Ravi', profile: null, type: 'registered' };
+
+    beforeEach(() => {
+      mockedUseUserRole.mockReturnValue({ role: 'Member' });
+      mockedIsSuccessResponse.mockReturnValue(true);
+      (mockedGoogleSignin.signIn as jest.Mock).mockResolvedValue({ data: { idToken: 'id-token-123' } });
     });
-    // Leave the dialog open: the global setup would auto-confirm it.
-    const alertSpy = jest.spyOn(Alert, 'alert').mockImplementationOnce(() => {});
 
-    renderWithProviders(<SettingsScreen navigation={makeNavigationMock()} route={route} />);
-    fireEvent.press(screen.getByText('Sign out'));
+    it('offers Sign in with Google and no way to sign out', () => {
+      mockedUseAuth.mockReturnValue({ user: guest, logout: jest.fn(), linkGuest: jest.fn() });
+      renderWithProviders(<SettingsScreen navigation={makeNavigationMock()} route={route} />);
 
-    expect(alertSpy).toHaveBeenCalledWith('Sign out of guest account?', expect.any(String), expect.any(Array));
-    expect(logout).not.toHaveBeenCalled();
-
-    const buttons = alertSpy.mock.calls[0][2]!;
-    await act(async () => {
-      buttons.find((b) => b.text === 'Sign out')!.onPress!();
+      expect(screen.getByText('Sign in with Google')).toBeTruthy();
+      expect(screen.queryByText('Sign out')).toBeNull();
     });
-    expect(logout).toHaveBeenCalled();
-  });
 
-  it('keeps a guest signed in when they cancel the sign-out warning', () => {
-    mockedUseUserRole.mockReturnValue({ role: 'Member' });
-    const logout = jest.fn();
-    mockedUseAuth.mockReturnValue({
-      user: { id: 43, email: null, name: 'Ravi', profile: null, type: 'guest' },
-      logout,
+    it('links the guest to the Google account and refetches what is on screen', async () => {
+      const alertSpy = jest.spyOn(Alert, 'alert').mockImplementationOnce(() => {});
+      const linkGuest = jest.fn().mockResolvedValue(linked);
+      const logout = jest.fn();
+      mockedUseAuth.mockReturnValue({ user: guest, logout, linkGuest });
+      const queryClient = createTestQueryClient();
+      const invalidateSpy = jest.spyOn(queryClient, 'invalidateQueries');
+
+      renderWithProviders(<SettingsScreen navigation={makeNavigationMock()} route={route} />, { queryClient });
+      fireEvent.press(screen.getByText('Sign in with Google'));
+
+      await waitFor(() => expect(linkGuest).toHaveBeenCalledWith('google', 'id-token-123'));
+      await waitFor(() =>
+        expect(alertSpy).toHaveBeenCalledWith(
+          'Signed in',
+          'Your rooms and expenses are now on ravi@example.com.',
+          undefined,
+        ),
+      );
+      expect(invalidateSpy).toHaveBeenCalled();
+      expect(logout).not.toHaveBeenCalled();
     });
-    // Leave the dialog open: the global setup would auto-confirm it.
-    const alertSpy = jest.spyOn(Alert, 'alert').mockImplementationOnce(() => {});
 
-    renderWithProviders(<SettingsScreen navigation={makeNavigationMock()} route={route} />);
-    fireEvent.press(screen.getByText('Sign out'));
-    alertSpy.mock.calls[0][2]!.find((b) => b.style === 'cancel')?.onPress?.();
+    it("shows the backend's message when the accounts share a room", async () => {
+      const alertSpy = jest.spyOn(Alert, 'alert').mockImplementationOnce(() => {});
+      const linkGuest = jest
+        .fn()
+        .mockRejectedValue(new ApiError(409, 'Both accounts are members of Flat 4B'));
+      mockedUseAuth.mockReturnValue({ user: guest, logout: jest.fn(), linkGuest });
 
-    expect(logout).not.toHaveBeenCalled();
+      renderWithProviders(<SettingsScreen navigation={makeNavigationMock()} route={route} />);
+      fireEvent.press(screen.getByText('Sign in with Google'));
+
+      await waitFor(() =>
+        expect(alertSpy).toHaveBeenCalledWith("Couldn't sign in", 'Both accounts are members of Flat 4B'),
+      );
+    });
+
+    it('does nothing when the guest cancels the Google prompt', async () => {
+      mockedIsSuccessResponse.mockReturnValue(false);
+      (mockedGoogleSignin.signIn as jest.Mock).mockResolvedValue({});
+      const linkGuest = jest.fn();
+      mockedUseAuth.mockReturnValue({ user: guest, logout: jest.fn(), linkGuest });
+
+      renderWithProviders(<SettingsScreen navigation={makeNavigationMock()} route={route} />);
+      fireEvent.press(screen.getByText('Sign in with Google'));
+
+      await waitFor(() => expect(mockedGoogleSignin.signIn).toHaveBeenCalled());
+      expect(linkGuest).not.toHaveBeenCalled();
+    });
   });
 
   it('deletes the room after confirmation and resets to RoomsList', async () => {
